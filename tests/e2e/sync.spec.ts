@@ -96,7 +96,10 @@ async function restart(...devices: Device[]) {
 /** Replaces a note's text by typing it */
 async function retype(page: Page, title: string, text: string) {
 	await row(page, title).click();
-	await page.keyboard.press('ControlOrMeta+a');
+	// (a tapped note opens without the keyboard on touch screens: tap into the text; with an
+	// iPhone's user agent the editor takes Ctrl+A as a Mac's "line start")
+	await editor(page).click();
+	await editor(page).selectText();
 	await page.keyboard.insertText(text);
 	await expect.poll(async () => (await stored(page)).notes.some((n) => n.text === text)).toBe(true);
 	await page.getByRole('button', { name: 'Back' }).click();

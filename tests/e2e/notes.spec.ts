@@ -38,6 +38,7 @@ test('typing right after leaving is saved (when leaving, not only after the paus
 	await page.keyboard.press('Escape');
 	await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['Quick']);
 	await row(page, 'Quick').click();
+	await editor(page).click();
 	await page.keyboard.press('ControlOrMeta+End');
 	await page.keyboard.type(' and more');
 	await page.keyboard.press('Escape');
@@ -126,6 +127,7 @@ test('Markdown is styled in place, after the neovim colors', async ({ page }) =>
 test('a change from elsewhere merges into the open note', async ({ page }) => {
 	await writeNote(page, 'line one\nline two');
 	await row(page, 'line one').click();
+	await editor(page).click();
 	await page.keyboard.press('ControlOrMeta+End');
 	await page.keyboard.type('\nline three');
 	// another device changed the first line meanwhile (as a sync would)
