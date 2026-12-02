@@ -283,8 +283,7 @@ test('a backup is no export: importing the exported file later keeps the changes
 	expect(await notes(page)).toBe(5);
 });
 
-// needs a Keel hook to flush the editor before the window closes (asked 2026-12-03)
-test.fixme('closing right after typing (before the note is saved) backs it up', async ({ page }) => {
+test('closing right after typing (before the note is saved) backs it up', async ({ page }) => {
 	await importFile(page);
 	await chooseBackup(page);
 	await page.getByRole('button', { name: 'New note' }).click();

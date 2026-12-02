@@ -45,10 +45,17 @@
 
 	// the installed web app: its service worker, and new versions (see updates.svelte.ts)
 	$effect(() => {
-		// (what's typed is saved first; "Update" restarts the desktop app without its close handler: the backup is written first)
-		const stop = updates.start(() => (editor?.flush() ?? Promise.resolve()).then(() => workspace.settled()).then(() => workspace.flushBackup()));
+		// ("Update" restarts the desktop app without its close handler: the backup is written first;
+		// flushBackup waits for what's typed too, see holdPending below)
+		const stop = updates.start(() => workspace.flushBackup());
 		return () => void stop.then((f) => f());
 	});
+	// what's typed but not saved yet is saved before the app reloads (update) or the desktop window closes
+	$effect(() => {
+		const e = editor;
+		if (e) return workspace.holdPending(() => e.flush());
+	});
+
 	/** "New version available" was closed (until the next start) */
 	let updateDismissed = $state(false);
 
