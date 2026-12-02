@@ -1,0 +1,12 @@
+{
+	"version": 1,
+	"folders": [
+		{"id": "1001", "name": "Work", "parent": null, "edited": "2026-11-30T09:00:00Z"},
+		{"id": "1002", "name": "Meetings", "parent": "1001", "edited": "2026-11-30T09:00:00Z"}
+	],
+	"notes": [
+		{"id": "2001", "folder": null, "name": null, "created": "2026-11-30T09:00:00Z", "edited": "2026-12-01T18:30:00Z", "text": "# Shopping\n\n- [ ] milk\n- [x] bread\n"},
+		{"id": "2002", "folder": "1001", "name": "Plan", "created": "2026-11-30T10:00:00Z", "edited": "2026-11-30T10:00:00Z", "text": "## Next steps\n\n1. Ship it\n2. *Celebrate*\n"},
+		{"id": "2003", "folder": "1002", "name": null, "created": "2026-11-30T11:00:00Z", "edited": "2026-11-30T11:00:00Z", "text": "Standup notes\nall good"}
+	]
+}
