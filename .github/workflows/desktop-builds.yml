@@ -1,0 +1,22 @@
+# Builds the desktop app's packages, by hand only (Actions tab -> "Desktop builds" -> Run workflow;
+# Keel's app-desktop-builds.yml). The packages are attached to the run as artifacts (kept 30 days):
+#   Linux:   an installer for the current user (-install.sh: program, menu entry and icons under
+#            ~/.local; run with sh), .deb, and the portable version (.tar.gz: the program +
+#            Cartula-data folder); all use the system's WebKitGTK 4.1 (most desktops have it)
+#   Windows: installer (-setup.exe, no admin rights needed), and the portable version (.zip:
+#            Cartula.exe + Cartula-data folder; needs the WebView2 runtime, which Windows 10
+#            and 11 have)
+# Uses scripts/desktop.sh packages and scripts/portable-readme.txt. The Keel commit: the one
+# package.json pins, full hash.
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+
+jobs:
+  app:
+    uses: Matze64x/Keel/.github/workflows/app-desktop-builds.yml@6d935aa31b907e4f1e6ea878012063ed0080ac6f
+    with:
+      name: Cartula
+    permissions:
+      contents: read
