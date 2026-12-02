@@ -28,18 +28,8 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    /// Apart from the other apps on the same PC: their ports (each tries the next 9), names and folders
     #[test]
-    fn keel_config_is_apart_from_the_other_apps() {
-        for other in [keel::known::DISCIPLINE, keel::known::CASHGUARD, keel::known::COGITO, keel::known::CLAVILE] {
-            assert!(KEEL.sync.default_port.abs_diff(other.sync.default_port) >= 10);
-            assert_ne!(KEEL.sync.code_prefix, other.sync.code_prefix);
-            assert_ne!(KEEL.sync.channel_label, other.sync.channel_label);
-            assert_ne!(KEEL.sync.service_type, other.sync.service_type);
-            assert_ne!(KEEL.sync.mdns_host_prefix, other.sync.mdns_host_prefix);
-            assert_ne!(KEEL.sync.tls_name, other.sync.tls_name);
-            assert_ne!(KEEL.sync.pair_hash_prefix, other.sync.pair_hash_prefix);
-            assert_ne!(KEEL.desktop.portable_dir, other.desktop.portable_dir);
-        }
+    fn keel_config_is_unchanged() {
+        assert_eq!(KEEL, keel::known::CARTULA);
     }
 }

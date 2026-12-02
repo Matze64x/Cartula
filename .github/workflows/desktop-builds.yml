@@ -15,7 +15,7 @@ on:
 
 jobs:
   app:
-    uses: Matze64x/Keel/.github/workflows/app-desktop-builds.yml@6d935aa31b907e4f1e6ea878012063ed0080ac6f
+    uses: Matze64x/Keel/.github/workflows/app-desktop-builds.yml@d4f289e510a450d4a75f92513c22be6cb3cd4d80
     with:
       name: Cartula
     permissions:
