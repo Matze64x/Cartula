@@ -1,0 +1,16 @@
+/* Dark only, after the user's neovim colors (onedark "darker": black, white text, neon accents) */
+:root {
+	color-scheme: dark;
+	--bg: #000000;
+	--surface: #0b0c0f;
+	--text: #ffffff;
+	--muted: #a1a8b3;
+	--border: #26282e;
+	--control-border: #60656f;
+	--accent: #32bfff;
+	--accent-text: #000000;
+	--accent-soft: rgb(50 191 255 / 0.18);
+	--focus: #32bfff;
+	--negative: #ff4d4d;
+	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+}

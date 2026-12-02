@@ -1,0 +1,597 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { displayKeys, errorMessage, Modal, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { SyncManager, SyncSwitch } from 'keel/sync';
+	import { log } from 'keel/log';
+	import FolderView from './lib/FolderView.svelte';
+	import NoteEditor from './lib/NoteEditor.svelte';
+	import ImportDialog from './lib/ImportDialog.svelte';
+	import MoveDialog from './lib/MoveDialog.svelte';
+	import NameDialog from './lib/NameDialog.svelte';
+	import SettingsDialog from './lib/SettingsDialog.svelte';
+	import { Workspace, type ImportCandidate } from './lib/workspace.svelte';
+	import { makeSync, SYNC_NAMES } from './lib/sync';
+	import { settings } from './lib/settings.svelte';
+	import { updates } from './lib/updates.svelte';
+	import { addFolder, contentsOf, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+
+	const workspace = new Workspace();
+	const sync = makeSync(workspace);
+
+	// end-to-end tests reach the app and drive the sync through this (dev builds only)
+	if (import.meta.env.DEV) Object.assign(window, { __cartulaTest: { workspace, SyncManager, notices, sync, format: syncFormat, names: SYNC_NAMES, log } });
+
+	let loadError = $state<string | null>(null);
+	$effect(() => {
+		const stop = workspace
+			.start()
+			.then(async (stopWorkspace) => {
+				// syncing starts once the data is loaded
+				const stopSync = await sync.start().catch((e: unknown) => {
+					notices.error(`Syncing can’t start: ${errorMessage(e)}`);
+					return () => {};
+				});
+				return () => {
+					stopSync();
+					stopWorkspace();
+				};
+			})
+			.catch((e: unknown) => {
+				loadError = errorMessage(e);
+				return () => {};
+			});
+		return () => void stop.then((f) => f());
+	});
+
+	// the installed web app: its service worker, and new versions (see updates.svelte.ts)
+	$effect(() => {
+		// (what's typed is saved first; "Update" restarts the desktop app without its close handler: the backup is written first)
+		const stop = updates.start(() => (editor?.flush() ?? Promise.resolve()).then(() => workspace.settled()).then(() => workspace.flushBackup()));
+		return () => void stop.then((f) => f());
+	});
+	/** "New version available" was closed (until the next start) */
+	let updateDismissed = $state(false);
+
+	const data = $derived(workspace.data);
+	const busy = $derived(!workspace.ready || loadError !== null);
+
+	/** The folder the list shows (null: the top) */
+	let folder = $state<Id | null>(null);
+	/** A note is open (else the list) */
+	let editing = $state(false);
+	let editor = $state<NoteEditor>();
+	let folderView = $state<FolderView>();
+	/** Where the list was scrolled to when a note opened */
+	let listScroll = 0;
+
+	// the shown folder deleted elsewhere: back to the top
+	$effect(() => {
+		if (folder !== null && !findFolder(data, folder)) folder = null;
+	});
+
+	const currentFolder = $derived(folder === null ? undefined : findFolder(data, folder));
+
+	/** A new note in the shown folder, the cursor in it (right in the tap: iOS shows the keyboard only then) */
+	function newNote() {
+		if (busy) return;
+		if (!editing) listScroll = window.scrollY;
+		editor?.startNew(folder);
+		editing = true;
+		window.scrollTo(0, 0);
+	}
+
+	function openNote(id: Id) {
+		if (!editor?.open(id, !touchFirst)) return;
+		listScroll = window.scrollY;
+		editing = true;
+		window.scrollTo(0, 0);
+	}
+
+	function openFolder(id: Id | null) {
+		folder = id;
+		window.scrollTo(0, 0);
+	}
+
+	/** Back to the list, where it was */
+	async function closeNote() {
+		if (!editing) return;
+		editing = false;
+		const saved = editor?.close();
+		await tick();
+		window.scrollTo(0, listScroll);
+		folderView?.focusList();
+		await saved;
+	}
+
+	function back() {
+		if (editing) void closeNote();
+		else if (currentFolder) openFolder(currentFolder.parent);
+	}
+
+	// ------------------------------------------------------------------ actions on a note or folder
+
+	type Menu = 'note' | 'folder' | null;
+	let menu = $state<Menu>(null);
+	type Ask =
+		| { kind: 'new-folder' }
+		| { kind: 'rename-folder'; id: Id }
+		| { kind: 'rename-note'; id: Id }
+		| { kind: 'move-note'; id: Id }
+		| { kind: 'move-folder'; id: Id }
+		| { kind: 'delete-folder'; id: Id }
+		| null;
+	let ask = $state<Ask>(null);
+
+	/** The open note once saved (null: a new one with nothing typed) */
+	async function savedNote(): Promise<Id | null> {
+		await editor?.flush();
+		return editor?.openId() ?? null;
+	}
+
+	async function noteAction(kind: 'rename-note' | 'move-note') {
+		menu = null;
+		const id = await savedNote();
+		if (id) ask = { kind, id };
+	}
+
+	async function deleteOpenNote() {
+		menu = null;
+		const id = await savedNote();
+		await closeNote();
+		if (!id) return;
+		const note = findNote(workspace.data, id);
+		if (!note) return;
+		await run(async () => {
+			await workspace.edit(`Delete “${noteTitle(note)}”`, (d) => deleteNote(d, id));
+			notices.info(`Deleted “${noteTitle(note)}”.`, true);
+			return null;
+		});
+	}
+
+	function saveName(name: string | null) {
+		const a = ask;
+		ask = null;
+		if (!a) return;
+		void run(async () => {
+			if (a.kind === 'new-folder' && name) {
+				let id: Id | null = null;
+				await workspace.edit(`New folder “${name}”`, (d, now) => {
+					const r = addFolder(d, folder, name, now);
+					id = r.id;
+					return r.data;
+				});
+				if (id) openFolder(id);
+			} else if (a.kind === 'rename-folder' && name) await workspace.edit(`Rename folder “${name}”`, (d, now) => renameFolder(d, a.id, name, now));
+			else if (a.kind === 'rename-note') await workspace.edit('Rename note', (d, now) => renameNote(d, a.id, name, now));
+			return null;
+		});
+	}
+
+	function moveTo(target: Id | null) {
+		const a = ask;
+		ask = null;
+		if (a?.kind === 'move-note') void run(async () => (await workspace.edit('Move note', (d, now) => moveNote(d, a.id, target, now)), null));
+		else if (a?.kind === 'move-folder') void run(async () => (await workspace.edit('Move folder', (d, now) => moveFolder(d, a.id, target, now)), null));
+	}
+
+	function removeFolder(id: Id) {
+		ask = null;
+		const f = findFolder(data, id);
+		if (!f) return;
+		void run(async () => {
+			await workspace.edit(`Delete folder “${f.name}”`, (d) => deleteFolder(d, id));
+			openFolder(f.parent);
+			notices.info(`Deleted folder “${f.name}”.`, true);
+			return null;
+		});
+	}
+
+	function askDeleteFolder(id: Id) {
+		menu = null;
+		const { folders, notes } = contentsOf(data, id);
+		if (folders.length + notes.length === 0) removeFolder(id);
+		else ask = { kind: 'delete-folder', id };
+	}
+
+	// ------------------------------------------------------------------ undo, files, shortcuts
+
+	function undo() {
+		void run(async () => {
+			const label = await workspace.undo();
+			return label ? `Undone: ${label}` : 'Nothing to undo.';
+		});
+	}
+
+	function redo() {
+		void run(async () => {
+			const label = await workspace.redo();
+			return label ? `Redone: ${label}` : 'Nothing to redo.';
+		});
+	}
+
+	let runs = 0;
+	/** The run whose message is shown (0: none of them) */
+	let shownBy = 0;
+	/** Runs an action and shows a failure instead of losing it in the console. */
+	async function run(action: () => Promise<string | null>) {
+		const id = ++runs;
+		try {
+			const text = await action();
+			// an action that finishes late must not replace or clear the message of one started after it
+			if (id < shownBy) return;
+			if (text) notices.info(text);
+			shownBy = text ? id : 0;
+		} catch (e) {
+			notices.error(`Something went wrong: ${errorMessage(e)}`);
+		}
+	}
+
+	// raw: a proxy would break the identity check of `candidate.from` in the workspace
+	let candidate = $state.raw<ImportCandidate | null>(null);
+	// another tab changed the data: a planned import is based on old data, so drop it
+	$effect(() => {
+		void workspace.revision;
+		candidate = null;
+	});
+	let settingsOpen = $state(false);
+	let fileInput: HTMLInputElement;
+
+	function onFileChosen() {
+		const file = fileInput.files?.[0];
+		fileInput.value = ''; // so choosing the same file again triggers a change too
+		if (file) {
+			void run(async () => {
+				candidate = workspace.planImport(file.name, await file.text());
+				return null;
+			});
+		}
+	}
+
+	/** The browser picks the file with the file input; the desktop app with its own dialog */
+	function importFile() {
+		if (!workspace.isDesktop) return fileInput.click();
+		void run(async () => {
+			candidate = await workspace.chooseImport();
+			return null;
+		});
+	}
+
+	function applyImport() {
+		const chosen = candidate;
+		candidate = null;
+		if (chosen?.ok) {
+			void run(async () => {
+				await workspace.applyImport(chosen);
+				return 'Imported.';
+			});
+		}
+	}
+
+	function exportFile() {
+		// no await before exportFile: browsers only allow sharing/downloading directly after a click
+		void run(async () => ((await workspace.exportFile()) ? 'Exported.' : null));
+	}
+
+	$effect(() => {
+		window.addEventListener('keydown', shortcuts.handle);
+		return () => window.removeEventListener('keydown', shortcuts.handle);
+	});
+
+	$effect(() =>
+		shortcuts.add([
+			{ keys: ['?'], description: 'Show the keyboard shortcuts', group: 'General', inDialog: true, when: () => !shortcuts.helpOpen, run: () => (shortcuts.helpOpen = true) },
+			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing, run: newNote },
+			{ keys: ['Escape'], description: 'Back (out of a note, or up a folder)', group: 'General', inFields: true, when: () => editing || currentFolder !== undefined, run: back },
+			{ keys: ['/'], description: 'Search', group: 'General', when: () => !editing, run: () => document.querySelector<HTMLInputElement>('input[type=search]')?.focus() },
+			{ keys: ['Mod+z'], description: 'Undo the last change (in a note: the last typing)', group: 'General', when: () => !busy, run: undo },
+			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy, run: redo },
+			{ keys: ['Mod+,'], description: 'Settings', group: 'General', inFields: true, run: () => (settingsOpen = true) },
+			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy, run: importFile },
+			{ keys: ['Mod+s'], description: 'Export all notes as a file', group: 'File', inFields: true, when: () => !busy, run: exportFile },
+		]),
+	);
+
+	const title = $derived(editing ? (editor?.title() ?? '') : (currentFolder?.name ?? 'Cartula'));
+	const openNoteId = $derived(editing ? editor?.openId() : null);
+</script>
+
+<!-- iOS grays out files for a strict filter on some versions, so text files are allowed too -->
+<input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
+
+<header>
+	{#if editing || currentFolder}
+		<button class="icon back" aria-label="Back" title="Esc" onclick={back}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z" /></svg>
+		</button>
+	{/if}
+	<h1 class:top={!editing && !currentFolder}>{title}</h1>
+	<div class="tools">
+		{#if !editing}<SyncSwitch {sync} />{/if}
+		<button class="icon" aria-label={editing ? 'Note actions' : 'Folder actions'} disabled={busy} onclick={() => (menu = editing ? 'note' : 'folder')}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
+		</button>
+		{#if !editing}
+			{#if !touchFirst}<button class="icon help" aria-label="Keyboard shortcuts" title="?" onclick={() => (shortcuts.helpOpen = true)}>?</button>{/if}
+			<button class="icon" aria-label="Settings" title={displayKeys('Mod+,')} onclick={() => (settingsOpen = true)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"
+					><path
+						fill="currentColor"
+						d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.48 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"
+					/></svg
+				>
+			</button>
+		{/if}
+	</div>
+</header>
+
+<main>
+	{#if loadError}
+		<p class="notice error" role="alert">Your notes can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear the data in Settings.' : ''}</p>
+	{:else if workspace.ready}
+		<div hidden={editing}>
+			<FolderView bind:this={folderView} {data} {folder} active={!editing} onopenfolder={openFolder} onopennote={openNote} />
+		</div>
+	{/if}
+	<!-- (always in the page: see NoteEditor) -->
+	<NoteEditor
+		bind:this={editor}
+		{workspace}
+		active={editing}
+		onleave={(reason) => {
+			void closeNote();
+			if (reason === 'deleted') notices.info('The note was deleted on another device.');
+		}}
+	/>
+</main>
+
+{#if !editing && workspace.ready && !loadError}
+	<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->
+	<button class="add primary" aria-label="New note" title="n" onclick={newNote}>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
+	</button>
+{/if}
+
+<Notices undo={{ available: !!workspace.undoLabel, run: undo, keys: 'Mod+z' }}>
+	{#if workspace.backupError}
+		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
+	{/if}
+	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed}
+		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
+			New version available.
+			{#snippet actions()}
+				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
+			{/snippet}
+		</NoticeMessage>
+	{/if}
+</Notices>
+
+{#if menu === 'note'}
+	<Modal title="Note" onclose={() => (menu = null)}>
+		<div class="menu">
+			<button type="button" disabled={!openNoteId && !editor?.openId()} onclick={() => void noteAction('rename-note')}>Rename…</button>
+			<button type="button" onclick={() => void noteAction('move-note')}>Move to…</button>
+			<button type="button" class="danger" onclick={() => void deleteOpenNote()}>Delete</button>
+		</div>
+	</Modal>
+{:else if menu === 'folder'}
+	<Modal title={currentFolder ? currentFolder.name : 'Notes'} onclose={() => (menu = null)}>
+		<div class="menu">
+			<button
+				type="button"
+				onclick={() => {
+					menu = null;
+					ask = { kind: 'new-folder' };
+				}}>New folder…</button
+			>
+			{#if currentFolder}
+				{@const id = currentFolder.id}
+				<button
+					type="button"
+					onclick={() => {
+						menu = null;
+						ask = { kind: 'rename-folder', id };
+					}}>Rename folder…</button
+				>
+				<button
+					type="button"
+					onclick={() => {
+						menu = null;
+						ask = { kind: 'move-folder', id };
+					}}>Move folder to…</button
+				>
+				<button type="button" class="danger" onclick={() => askDeleteFolder(id)}>Delete folder</button>
+			{/if}
+		</div>
+	</Modal>
+{/if}
+
+{#if ask?.kind === 'new-folder'}
+	<NameDialog title="New folder" action="Create" onsave={saveName} onclose={() => (ask = null)} />
+{:else if ask?.kind === 'rename-folder'}
+	<NameDialog title="Rename folder" action="Rename" value={findFolder(data, ask.id)?.name ?? ''} onsave={saveName} onclose={() => (ask = null)} />
+{:else if ask?.kind === 'rename-note'}
+	{@const note = findNote(data, ask.id)}
+	<NameDialog
+		title="Rename note"
+		action="Rename"
+		optional
+		value={note?.name ?? ''}
+		placeholder={note ? noteTitle({ name: null, text: note.text }) : ''}
+		onsave={saveName}
+		onclose={() => (ask = null)}
+	/>
+{:else if ask?.kind === 'move-note'}
+	{@const note = findNote(data, ask.id)}
+	<MoveDialog {data} what={note ? `“${noteTitle(note)}”` : 'the note'} current={note?.folder ?? null} onmove={moveTo} onclose={() => (ask = null)} />
+{:else if ask?.kind === 'move-folder'}
+	{@const f = findFolder(data, ask.id)}
+	<MoveDialog {data} what={f ? `“${f.name}”` : 'the folder'} current={f?.parent ?? null} moving={ask.id} onmove={moveTo} onclose={() => (ask = null)} />
+{:else if ask?.kind === 'delete-folder'}
+	{@const id = ask.id}
+	{@const f = findFolder(data, id)}
+	<Modal title="Delete folder?" onclose={() => (ask = null)}>
+		<p>“{f?.name}” and everything in it will be deleted. You can undo it right afterwards.</p>
+		<div class="buttons">
+			<button type="button" onclick={() => (ask = null)}>Cancel</button>
+			<button type="button" class="primary danger" onclick={() => removeFolder(id)}>Delete</button>
+		</div>
+	</Modal>
+{/if}
+
+{#if shortcuts.helpOpen}
+	<ShortcutHelp onclose={() => (shortcuts.helpOpen = false)} />
+{/if}
+
+{#if settingsOpen}
+	<SettingsDialog
+		{workspace}
+		{sync}
+		{busy}
+		loadFailed={workspace.unreadable}
+		onimport={() => {
+			settingsOpen = false;
+			importFile();
+		}}
+		onexport={() => {
+			settingsOpen = false;
+			exportFile();
+		}}
+		onundoimport={() => {
+			settingsOpen = false;
+			void run(async () => {
+				await workspace.undoImport();
+				return 'Import undone.';
+			});
+		}}
+		onclear={() => {
+			settingsOpen = false;
+			const failed = workspace.unreadable;
+			void run(async () => {
+				await workspace.clear();
+				// (nothing was started on data that couldn't be loaded: start again, on the cleared data)
+				if (failed) location.reload();
+				return 'Cleared the data on this device.';
+			});
+		}}
+		onclose={() => (settingsOpen = false)}
+	/>
+{/if}
+
+{#if candidate}
+	<ImportDialog {candidate} onapply={applyImport} onclose={() => (candidate = null)} />
+{/if}
+
+<style>
+	header {
+		position: sticky;
+		top: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
+		background: var(--bg);
+		border-bottom: 1px solid var(--border);
+		z-index: 1;
+	}
+	h1 {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		font-size: 1.1rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	h1.top {
+		padding-left: 0.25rem;
+	}
+	.tools {
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+	}
+	.icon {
+		min-width: var(--tap);
+		min-height: var(--tap);
+		padding: 0;
+		display: grid;
+		place-items: center;
+		border: 1px solid var(--control-border);
+		border-radius: 0.5rem;
+		background: none;
+		color: var(--muted);
+	}
+	.icon.back {
+		border: none;
+		color: var(--text);
+	}
+	@media (hover: hover) {
+		.icon:hover {
+			border-color: var(--accent);
+			color: var(--text);
+		}
+	}
+	@media (max-width: 40rem) {
+		.icon.help {
+			display: none;
+		}
+	}
+	.icon svg {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
+	.icon.back svg {
+		width: 1.6rem;
+		height: 1.6rem;
+	}
+	main {
+		max-width: 50rem;
+		margin: 0 auto;
+		padding: 0 env(safe-area-inset-right) max(5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+	}
+	.add {
+		position: fixed;
+		right: max(1.25rem, env(safe-area-inset-right));
+		bottom: max(1.25rem, env(safe-area-inset-bottom));
+		width: 3.75rem;
+		height: 3.75rem;
+		border-radius: 50%;
+		padding: 0;
+		display: grid;
+		place-items: center;
+		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.5);
+		z-index: 1;
+	}
+	.add svg {
+		width: 2rem;
+		height: 2rem;
+	}
+	.menu {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.menu button {
+		min-height: var(--tap);
+		text-align: left;
+	}
+	.danger {
+		color: var(--negative);
+	}
+	.primary.danger {
+		background: var(--negative);
+		border-color: var(--negative);
+		color: var(--accent-text);
+	}
+	.buttons {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+	}
+	.notice {
+		margin: 0.75rem;
+		padding: 0.5rem 0.75rem;
+		border-radius: 0.5rem;
+		border: 1px solid var(--negative);
+		color: var(--negative);
+	}
+</style>
