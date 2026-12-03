@@ -4,8 +4,9 @@
  * variables (`--md-<role>`), so changing one restyles the open note at once. The theme itself (light
  * or dark, per device) is keel/ui's `followTheme` (main.ts).
  */
-/** keel/ui's `Theme` (not imported: this file is also type-checked without Svelte, for the tests) */
-export type Theme = 'light' | 'dark';
+import type { Theme } from 'keel/ui';
+
+export type { Theme };
 
 export const ROLES = [
 	{ id: 'h1', label: 'Heading 1' },
