@@ -532,7 +532,7 @@
 	</Modal>
 {:else if menu === 'folder'}
 	<Modal compact title={currentFolder ? currentFolder.name : 'Notes'} onclose={() => (menu = null)}>
-		<div class="sorting">
+		<div class="sorting" class:alone={!currentFolder}>
 			<span class="label">Sort by</span>
 			<Segmented
 				label="Sort by"
@@ -557,16 +557,9 @@
 			/>
 			<p class="muted hint">For all folders, on this device.{settings.sorting.by === 'custom' ? ' Change the order with ↑ ↓ in Edit mode.' : ''}</p>
 		</div>
-		<div class="menu">
-			<button
-				type="button"
-				onclick={() => {
-					menu = null;
-					ask = { kind: 'new-folder' };
-				}}>New folder…</button
-			>
-			{#if currentFolder}
-				{@const id = currentFolder.id}
+		{#if currentFolder}
+			{@const id = currentFolder.id}
+			<div class="menu">
 				<button
 					type="button"
 					onclick={() => {
@@ -582,8 +575,8 @@
 					}}>Move folder to…</button
 				>
 				<button type="button" class="danger" onclick={() => askDeleteFolder(id)}>Delete folder</button>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</Modal>
 {/if}
 
@@ -857,6 +850,11 @@
 		margin-bottom: 1rem;
 		padding-bottom: 1rem;
 		border-bottom: 1px solid var(--border);
+	}
+	.sorting.alone {
+		margin-bottom: 0;
+		padding-bottom: 0;
+		border-bottom: none;
 	}
 	.sorting .label {
 		color: var(--muted);

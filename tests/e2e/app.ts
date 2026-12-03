@@ -46,10 +46,9 @@ export async function writeNote(page: Page, text: string) {
 	await page.getByRole('button', { name: 'Back' }).click();
 }
 
-/** Fills the folder actions' "New folder" dialog */
+/** Creates a folder with the "New folder" button and opens it */
 export async function newFolder(page: Page, name: string) {
-	await page.getByRole('button', { name: 'Folder actions' }).click();
-	await page.getByRole('button', { name: 'New folder…' }).click();
+	await page.getByRole('button', { name: 'New folder', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'New folder' });
 	await dialog.getByLabel('Name').fill(name);
 	await dialog.getByRole('button', { name: 'Create' }).click();
