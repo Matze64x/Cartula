@@ -37,7 +37,7 @@
 	}
 </script>
 
-<Modal {title} closeButton {onclose}>
+<Modal {title} {onclose}>
 	<form onsubmit={submit}>
 		<!-- svelte-ignore a11y_autofocus -->
 		<input type="text" aria-label="Name" bind:value={text} {placeholder} autofocus autocomplete="off" />

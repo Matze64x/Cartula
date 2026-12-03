@@ -15,7 +15,7 @@
 	const copies = $derived(candidate.ok ? candidate.plan.merge.copies.length : 0);
 </script>
 
-<Modal title={`Import “${candidate.fileName}”`} closeButton {onclose}>
+<Modal title={`Import “${candidate.fileName}”`} {onclose}>
 	{#if !candidate.ok}
 		<p class="error">The file can't be imported:</p>
 		<ul class="issues">

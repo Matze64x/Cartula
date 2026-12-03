@@ -58,7 +58,7 @@
 	}
 </script>
 
-<Modal title="Settings" closeButton {onclose}>
+<Modal title="Settings" {onclose}>
 	<div class="settings">
 		{#if touchFirst}
 			<h3>Keyboard</h3>
@@ -148,7 +148,7 @@
 {/if}
 
 {#if confirmingClear}
-	<Modal title="Clear data?" closeButton onclose={() => (confirmingClear = false)}>
+	<Modal title="Clear data?" onclose={() => (confirmingClear = false)}>
 		<p class="ask">Deletes all notes and folders on this device. Other devices keep theirs{isDesktop && settings.backupPath ? ', and so does the backup file' : ''}. Export first to keep a copy.</p>
 		<div class="buttons">
 			<button type="button" onclick={() => (confirmingClear = false)}>Cancel</button>
