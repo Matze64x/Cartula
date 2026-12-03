@@ -1,8 +1,7 @@
 /**
  * The note editor (CodeMirror 6): the Markdown text itself, styled in place after the user's neovim
- * colors (onedark "darker" with treesitter Markdown, user 2026-12-02): headings 1–6 in green, pink,
- * cyan, red, purple, orange (with their #s), list markers red, *italic* yellow, **bold** red, `code`
- * orange, links light blue, [ ] red and [x] green. Everything stays the same size and font: what's
+ * colors (onedark "darker" with treesitter Markdown, user 2026-12-02; light theme and the user's own
+ * colors: lib/theme.ts): headings 1–6, list markers, *italic*, **bold**, `code`, links, [ ] and [x]. Everything stays the same size and font: what's
  * shown is exactly what's in the file.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -19,40 +18,25 @@ const taskMark = Tag.define();
 const quoteMark = Tag.define();
 const codeMark = Tag.define();
 
-const COLORS = {
-	h1: '#00ff00',
-	h2: '#ff00ff',
-	h3: '#00ffff',
-	h4: '#ff0000',
-	h5: '#bf68d9',
-	h6: '#ff8800',
-	list: '#ff0000',
-	italic: '#ffff00',
-	bold: '#ff0000',
-	code: '#ff8800',
-	link: '#32bfff',
-	unchecked: '#ff0000',
-	checked: '#00ff00',
-	grey: '#666666',
-	rule: '#bf68d9',
-};
+/** The colors are CSS variables (lib/theme.ts sets them for the theme and the user's choices) */
+const md = (role: string) => `var(--md-${role})`;
 
 const highlight = HighlightStyle.define([
-	{ tag: t.heading1, color: COLORS.h1, fontWeight: 'bold' },
-	{ tag: t.heading2, color: COLORS.h2, fontWeight: 'bold' },
-	{ tag: t.heading3, color: COLORS.h3, fontWeight: 'bold' },
-	{ tag: t.heading4, color: COLORS.h4, fontWeight: 'bold' },
-	{ tag: t.heading5, color: COLORS.h5, fontWeight: 'bold' },
-	{ tag: t.heading6, color: COLORS.h6, fontWeight: 'bold' },
-	{ tag: t.emphasis, color: COLORS.italic, fontStyle: 'italic' },
-	{ tag: t.strong, color: COLORS.bold, fontWeight: 'bold' },
+	{ tag: t.heading1, color: md('h1'), fontWeight: 'bold' },
+	{ tag: t.heading2, color: md('h2'), fontWeight: 'bold' },
+	{ tag: t.heading3, color: md('h3'), fontWeight: 'bold' },
+	{ tag: t.heading4, color: md('h4'), fontWeight: 'bold' },
+	{ tag: t.heading5, color: md('h5'), fontWeight: 'bold' },
+	{ tag: t.heading6, color: md('h6'), fontWeight: 'bold' },
+	{ tag: t.emphasis, color: md('italic'), fontStyle: 'italic' },
+	{ tag: t.strong, color: md('bold'), fontWeight: 'bold' },
 	{ tag: t.strikethrough, textDecoration: 'line-through' },
-	{ tag: [t.monospace, codeMark], color: COLORS.code },
-	{ tag: [t.link, t.url], color: COLORS.link },
-	{ tag: listMark, color: COLORS.list },
-	{ tag: taskMark, color: COLORS.unchecked },
-	{ tag: [quoteMark, t.comment], color: COLORS.grey },
-	{ tag: t.contentSeparator, color: COLORS.rule },
+	{ tag: [t.monospace, codeMark], color: md('code') },
+	{ tag: [t.link, t.url], color: md('link') },
+	{ tag: listMark, color: md('list') },
+	{ tag: taskMark, color: md('taskOpen') },
+	{ tag: [quoteMark, t.comment], color: md('quote') },
+	{ tag: t.contentSeparator, color: md('rule') },
 ]);
 
 /** A checked task's [x] in green (the parser has one node for [ ] and [x]) */
@@ -79,18 +63,18 @@ const checkedTasksPlugin = ViewPlugin.fromClass(
 
 const theme = EditorView.theme(
 	{
-		'&': { color: '#ffffff', backgroundColor: 'transparent', height: '100%' },
+		'&': { color: 'var(--text)', backgroundColor: 'transparent', height: '100%' },
 		'&.cm-focused': { outline: 'none' },
 		'.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.5', overflow: 'visible' },
-		'.cm-content': { padding: '0.75rem 0 40vh', caretColor: '#ffffff' },
+		'.cm-content': { padding: '0.75rem 0 40vh', caretColor: 'var(--text)' },
 		'.cm-line': { padding: '0 max(1rem, env(safe-area-inset-left))' },
-		'.cm-cursor, .cm-dropCursor': { borderLeftColor: '#ffffff', borderLeftWidth: '2px' },
-		'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: '#323641' },
+		'.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)', borderLeftWidth: '2px' },
+		'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'var(--editor-selection)' },
 		// (around the syntax highlighting's span, which would color it as an unchecked task)
-		'.cm-task-done, .cm-task-done span': { color: COLORS.checked },
-		'.cm-placeholder': { color: COLORS.grey },
+		'.cm-task-done, .cm-task-done span': { color: md('taskDone') },
+		'.cm-placeholder': { color: 'var(--muted)' },
 	},
-	{ dark: true },
+	// (no `dark`: the colors come from the page's theme)
 );
 
 /**

@@ -16,6 +16,7 @@
 	import { makeSync, SYNC_NAMES } from './lib/sync';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
+	import { applyTheme, colorsFor, effectiveTheme } from './lib/theme';
 	import { addFolder, contentsOf, isInside, moveEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
@@ -57,6 +58,19 @@
 	$effect(() => {
 		const e = editor;
 		if (e) return workspace.holdPending(() => e.flush());
+	});
+
+	// the theme (dark, light, or the system's) and the editor's colors, as chosen in Settings
+	let systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
+	$effect(() => {
+		const query = matchMedia('(prefers-color-scheme: dark)');
+		const changed = () => (systemDark = query.matches);
+		query.addEventListener('change', changed);
+		return () => query.removeEventListener('change', changed);
+	});
+	$effect(() => {
+		const theme = effectiveTheme(settings.theme, systemDark);
+		applyTheme(theme, colorsFor(theme, settings.colors));
 	});
 
 	/** "New version available" was closed (until the next start) */

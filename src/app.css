@@ -1,4 +1,6 @@
-/* Dark only, after the user's neovim colors (onedark "darker": black, white text, neon accents) */
+/* After the user's neovim colors (onedark "darker" and its light mirror): dark (the default) or light,
+   per device (lib/theme.ts sets data-theme on <html>). The editor's Markdown colors are --md-*,
+   also set from there. */
 :root {
 	color-scheme: dark;
 	--bg: #000000;
@@ -13,4 +15,31 @@
 	--focus: #32bfff;
 	--negative: #ff4d4d;
 	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+	/* the editor's own */
+	--editor-selection: #323641;
+	/* the bar of keys on the touch keyboard */
+	--keybar-bg: #1c1d21;
+	--key-bg: #3a3b40;
+	--key-pressed: #5b5d64;
+	--key-hide-bg: #2a2b30;
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+	--bg: #ffffff;
+	--surface: #f4f5f7;
+	--text: #000000;
+	--muted: #5b6370;
+	--border: #dde1e6;
+	--control-border: #8a919c;
+	--accent: #0086c3;
+	--accent-text: #ffffff;
+	--accent-soft: rgb(0 157 228 / 0.14);
+	--focus: #0086c3;
+	--negative: #d01c1c;
+	--editor-selection: #c1c4cf;
+	--keybar-bg: #d1d4da;
+	--key-bg: #ffffff;
+	--key-pressed: #b5bac3;
+	--key-hide-bg: #e4e7eb;
 }

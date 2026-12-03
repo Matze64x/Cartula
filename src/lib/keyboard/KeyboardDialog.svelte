@@ -102,7 +102,7 @@
 		gap: 0.2rem;
 		padding: 0.3rem;
 		border-radius: 0.5rem;
-		background: #1c1d21;
+		background: var(--keybar-bg);
 		margin-bottom: 0.75rem;
 	}
 	.preview .key {
@@ -112,13 +112,13 @@
 		display: grid;
 		place-items: center;
 		border-radius: 0.35rem;
-		background: #3a3b40;
+		background: var(--key-bg);
 		font-family: var(--mono);
 		overflow: hidden;
 	}
 	.preview .hide {
 		flex: 0 0 2.4rem;
-		background: #2a2b30;
+		background: var(--key-hide-bg);
 	}
 	.slots {
 		list-style: none;

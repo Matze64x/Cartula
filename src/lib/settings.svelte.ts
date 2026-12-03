@@ -1,4 +1,5 @@
 import { DEFAULT_SORTING, type SortBy, type Sorting } from '../core';
+import { NO_OVERRIDES, readOverrides, type ColorOverrides, type ThemeChoice } from './theme';
 
 /**
  * Per-device preferences (not part of the data). Kept in localStorage, which can be unavailable
@@ -16,9 +17,13 @@ interface Values {
 	keySlots: readonly string[] | null;
 	/** How folders show their contents (one choice for all folders) */
 	sorting: Sorting;
+	/** Dark or light, or as the system is */
+	theme: ThemeChoice;
+	/** The editor's Markdown colors the user changed, per theme */
+	colors: ColorOverrides;
 }
 
-const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING };
+const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING, theme: 'dark', colors: NO_OVERRIDES };
 const SORT_BY: readonly SortBy[] = ['edited', 'name', 'custom'];
 
 function load(): Values {
@@ -32,6 +37,8 @@ function load(): Values {
 				by: SORT_BY.includes(raw.sorting?.by as SortBy) ? raw.sorting!.by : DEFAULT_SORTING.by,
 				foldersFirst: typeof raw.sorting?.foldersFirst === 'boolean' ? raw.sorting.foldersFirst : DEFAULT_SORTING.foldersFirst,
 			},
+			theme: raw.theme === 'auto' || raw.theme === 'light' ? raw.theme : 'dark',
+			colors: readOverrides(raw.colors),
 		};
 	} catch {
 		return { ...DEFAULTS };
@@ -71,6 +78,20 @@ class Settings {
 	}
 	set sorting(sorting: Sorting) {
 		this.#set({ sorting });
+	}
+
+	get theme(): ThemeChoice {
+		return this.#values.theme;
+	}
+	set theme(theme: ThemeChoice) {
+		this.#set({ theme });
+	}
+
+	get colors(): ColorOverrides {
+		return this.#values.colors;
+	}
+	set colors(colors: ColorOverrides) {
+		this.#set({ colors });
 	}
 
 	#set(changes: Partial<Values>) {

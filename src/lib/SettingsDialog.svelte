@@ -5,6 +5,8 @@
 <script lang="ts">
 	import { attempt, displayKeys, Modal, notices, Segmented, touchFirst } from 'keel/ui';
 	import KeyboardDialog from './keyboard/KeyboardDialog.svelte';
+	import ColorsDialog from './ColorsDialog.svelte';
+	import { effectiveTheme, type ThemeChoice } from './theme';
 	import { log } from 'keel/log';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
@@ -43,6 +45,7 @@
 	const location = isDesktop ? dataLocation().catch(() => null) : null;
 	let confirmingClear = $state(false);
 	let keyboardOpen = $state(false);
+	let colorsOpen = $state(false);
 	/** Why choosing the backup file failed (shown here: a notice would be behind the dialog) */
 	let failure = $state<string | null>(null);
 
@@ -60,6 +63,21 @@
 
 <Modal title="Settings" {onclose}>
 	<div class="settings">
+		<h3>Appearance</h3>
+		<div class="row">
+			<Segmented
+				label="Theme"
+				options={[
+					{ value: 'auto', label: 'Automatic' },
+					{ value: 'dark', label: 'Dark' },
+					{ value: 'light', label: 'Light' },
+				]}
+				bind:value={() => settings.theme, (v: ThemeChoice) => (settings.theme = v)}
+			/>
+		</div>
+		<div class="row"><button type="button" onclick={() => (colorsOpen = true)}>Editor colors…</button></div>
+		<p class="muted file">On this device. Automatic follows the system's light or dark mode.</p>
+		<hr />
 		{#if touchFirst}
 			<h3>Keyboard</h3>
 			<div class="row"><button type="button" onclick={() => (keyboardOpen = true)}>Keyboard keys…</button></div>
@@ -142,6 +160,10 @@
 		<div class="buttons"><button type="button" class="primary" onclick={onclose}>Done</button></div>
 	</div>
 </Modal>
+
+{#if colorsOpen}
+	<ColorsDialog theme={effectiveTheme(settings.theme, matchMedia('(prefers-color-scheme: dark)').matches)} onclose={() => (colorsOpen = false)} />
+{/if}
 
 {#if keyboardOpen}
 	<KeyboardDialog onclose={() => (keyboardOpen = false)} />

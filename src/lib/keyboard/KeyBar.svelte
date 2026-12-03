@@ -210,7 +210,7 @@
 		display: flex;
 		gap: 0.25rem;
 		padding: 0.3rem max(0.3rem, env(safe-area-inset-right)) 0.3rem max(0.3rem, env(safe-area-inset-left));
-		background: #1c1d21;
+		background: var(--keybar-bg);
 		border-top: 1px solid var(--border);
 		z-index: 2;
 		touch-action: none;
@@ -232,8 +232,8 @@
 		padding: 0;
 		border: none;
 		border-radius: 0.4rem;
-		background: #3a3b40;
-		color: #fff;
+		background: var(--key-bg);
+		color: var(--text);
 		font-family: var(--mono);
 		font-size: 1.15rem;
 		position: relative;
@@ -250,13 +250,14 @@
 		background: var(--muted);
 	}
 	.key.pressed {
-		background: #5b5d64;
+		background: var(--key-pressed);
 	}
 	.hide {
 		flex: 0 0 2.75rem;
 		display: grid;
 		place-items: center;
-		background: #2a2b30;
+		background: var(--key-hide-bg);
+		color: var(--text);
 	}
 	.hide svg {
 		width: 1.4rem;
@@ -269,7 +270,8 @@
 		gap: 0.15rem;
 		padding: 0.25rem;
 		border-radius: 0.5rem;
-		background: #3a3b40;
+		background: var(--key-bg);
+		color: var(--text);
 		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.6);
 	}
 	.option {
