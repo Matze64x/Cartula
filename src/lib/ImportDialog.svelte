@@ -26,7 +26,7 @@
 		</ul>
 		<div class="buttons">
 			<!-- svelte-ignore a11y_autofocus -->
-			<button onclick={onclose} autofocus>Close</button>
+			<button onclick={onclose} autofocus>OK</button>
 		</div>
 	{:else}
 		{#if changes.length === 0}
