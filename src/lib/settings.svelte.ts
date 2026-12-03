@@ -127,7 +127,7 @@ class Settings {
 		this.#values = { ...this.#values, ...changes };
 		try {
 			// only what changed: a default that was never chosen stays unstored (so a new default
-			// applies, e.g. the theme's: Automatic instead of Dark, Keel f8b9552)
+			// applies, e.g. the theme's: Automatic instead of Dark, Keel 4cd7413)
 			const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>;
 			localStorage.setItem(KEY, JSON.stringify({ ...stored, ...changes }));
 		} catch {
