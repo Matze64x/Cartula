@@ -23,7 +23,8 @@
 		height?: number;
 	} = $props();
 
-	const LONG_PRESS_MS = 350;
+	// (as Cogito's Sudoku pad locks a digit)
+	const LONG_PRESS_MS = 200;
 
 	/** Where the bar's bottom is: the bottom of the visible part of the page */
 	let bottom = $state(typeof window === 'undefined' ? 0 : (window.visualViewport?.height ?? window.innerHeight));
@@ -67,6 +68,7 @@
 
 	function openMenu(index: number, button: HTMLElement) {
 		if (!press || press.slot !== index || slots[index]!.more.length === 0) return;
+		navigator.vibrate?.(15);
 		const b = button.getBoundingClientRect();
 		const barBox = bar.getBoundingClientRect();
 		menu = { slot: index, left: b.left - barBox.left, chosen: 0 };
