@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { displayKeys, errorMessage, Modal, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { displayKeys, errorMessage, Modal, NoticeMessage, Notices, notices, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
@@ -15,7 +15,7 @@
 	import { makeSync, SYNC_NAMES } from './lib/sync';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
-	import { addFolder, contentsOf, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+	import { addFolder, contentsOf, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
@@ -122,7 +122,8 @@
 
 	// ------------------------------------------------------------------ actions on a note or folder
 
-	type Menu = 'note' | 'folder' | null;
+	/** The open note's, the shown folder's, or a row's menu */
+	type Menu = 'note' | 'folder' | { kind: 'entry'; ref: EntryRef } | null;
 	let menu = $state<Menu>(null);
 	type Ask =
 		| { kind: 'new-folder' }
@@ -150,7 +151,12 @@
 		menu = null;
 		const id = await savedNote();
 		await closeNote();
-		if (!id) return;
+		if (id) await removeNote(id);
+	}
+
+	/** Deletes a note, with Undo */
+	async function removeNote(id: Id) {
+		menu = null;
 		const note = findNote(workspace.data, id);
 		if (!note) return;
 		await run(async () => {
@@ -192,7 +198,8 @@
 		if (!f) return;
 		void run(async () => {
 			await workspace.edit(`Delete folder “${f.name}”`, (d) => deleteFolder(d, id));
-			openFolder(f.parent);
+			// (the shown one, from its own menu: up to where it was)
+			if (folder === id) openFolder(f.parent);
 			notices.info(`Deleted folder “${f.name}”.`, true);
 			return null;
 		});
@@ -203,6 +210,22 @@
 		const { folders, notes } = contentsOf(data, id);
 		if (folders.length + notes.length === 0) removeFolder(id);
 		else ask = { kind: 'delete-folder', id };
+	}
+
+	/** A row menu's entry (null: deleted meanwhile) */
+	function entryOf(ref: EntryRef): { name: string; isFolder: boolean } | null {
+		if (ref.kind === 'folder') {
+			const f = findFolder(data, ref.id);
+			return f ? { name: f.name, isFolder: true } : null;
+		}
+		const n = findNote(data, ref.id);
+		return n ? { name: noteTitle(n), isFolder: false } : null;
+	}
+
+	function rowAction(ref: EntryRef, action: 'rename' | 'move' | 'delete') {
+		menu = null;
+		if (action === 'delete') return ref.kind === 'folder' ? askDeleteFolder(ref.id) : void removeNote(ref.id);
+		ask = { kind: `${action}-${ref.kind}`, id: ref.id } as Ask;
 	}
 
 	// ------------------------------------------------------------------ undo, files, shortcuts
@@ -341,7 +364,16 @@
 		<p class="notice error" role="alert">Your notes can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear the data in Settings.' : ''}</p>
 	{:else if workspace.ready}
 		<div hidden={editing}>
-			<FolderView bind:this={folderView} {data} {folder} active={!editing} onopenfolder={openFolder} onopennote={openNote} />
+			<FolderView
+				bind:this={folderView}
+				{data}
+				{folder}
+				sorting={settings.sorting}
+				active={!editing}
+				onopenfolder={openFolder}
+				onopennote={openNote}
+				onaction={(ref) => (menu = { kind: 'entry', ref })}
+			/>
 		</div>
 	{/if}
 	<!-- (always in the page: see NoteEditor) -->
@@ -363,10 +395,17 @@
 {/if}
 
 {#if !editing && workspace.ready && !loadError}
-	<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->
-	<button class="add primary" aria-label="New note" title="n" onclick={newNote}>
-		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
-	</button>
+	<div class="adds">
+		<button class="add" aria-label="New folder" onclick={() => (ask = { kind: 'new-folder' })}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"
+				><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8zm5 6h2v3h3v2h-3v3h-2v-3h-3v-2h3z" /></svg
+			>
+		</button>
+		<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->
+		<button class="add primary" aria-label="New note" title="n" onclick={newNote}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
+		</button>
+	</div>
 {/if}
 
 <Notices undo={{ available: !!workspace.undoLabel, run: undo, keys: 'Mod+z' }}>
@@ -393,6 +432,22 @@
 	</Modal>
 {:else if menu === 'folder'}
 	<Modal title={currentFolder ? currentFolder.name : 'Notes'} onclose={() => (menu = null)}>
+		<div class="sorting">
+			<span class="label">Sort by</span>
+			<Segmented
+				label="Sort by"
+				options={[
+					{ value: 'edited', label: 'Last edited' },
+					{ value: 'name', label: 'Name' },
+					{ value: 'custom', label: 'Custom' },
+				]}
+				bind:value={() => settings.sorting.by, (by: SortBy) => (settings.sorting = { ...settings.sorting, by })}
+			/>
+			<label class="switch-row"
+				><input type="checkbox" role="switch" checked={settings.sorting.foldersFirst} onchange={(e) => (settings.sorting = { ...settings.sorting, foldersFirst: e.currentTarget.checked })} /> Folders on top</label
+			>
+			<p class="muted hint">For all folders, on this device.{settings.sorting.by === 'custom' ? ' Change the order by dragging in Edit mode.' : ''}</p>
+		</div>
 		<div class="menu">
 			<button
 				type="button"
@@ -419,6 +474,18 @@
 				>
 				<button type="button" class="danger" onclick={() => askDeleteFolder(id)}>Delete folder</button>
 			{/if}
+		</div>
+	</Modal>
+{/if}
+
+{#if typeof menu === 'object' && menu?.kind === 'entry'}
+	{@const ref = menu.ref}
+	{@const entry = entryOf(ref)}
+	<Modal title={entry?.name ?? ''} onclose={() => (menu = null)}>
+		<div class="menu">
+			<button type="button" disabled={!entry} onclick={() => rowAction(ref, 'rename')}>Rename…</button>
+			<button type="button" disabled={!entry} onclick={() => rowAction(ref, 'move')}>Move to…</button>
+			<button type="button" class="danger" disabled={!entry} onclick={() => rowAction(ref, 'delete')}>Delete{entry?.isFolder ? ' folder' : ''}</button>
 		</div>
 	</Modal>
 {/if}
@@ -567,22 +634,52 @@
 		margin: 0 auto;
 		padding: 0 env(safe-area-inset-right) max(5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 	}
-	.add {
+	.adds {
 		position: fixed;
-		right: max(1.25rem, env(safe-area-inset-right));
-		bottom: max(1.25rem, env(safe-area-inset-bottom));
-		width: 3.75rem;
-		height: 3.75rem;
+		right: max(1rem, env(safe-area-inset-right));
+		bottom: max(1rem, env(safe-area-inset-bottom));
+		display: flex;
+		gap: 0.6rem;
+		z-index: 1;
+	}
+	.add {
+		width: 3.25rem;
+		height: 3.25rem;
 		border-radius: 50%;
 		padding: 0;
 		display: grid;
 		place-items: center;
 		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.5);
-		z-index: 1;
+	}
+	.add:not(.primary) {
+		background: var(--surface);
+		border: 1px solid var(--control-border);
+		color: var(--accent);
 	}
 	.add svg {
-		width: 2rem;
-		height: 2rem;
+		width: 1.6rem;
+		height: 1.6rem;
+	}
+	.sorting {
+		display: grid;
+		gap: 0.5rem;
+		justify-items: start;
+		margin-bottom: 1rem;
+		padding-bottom: 1rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.sorting .label {
+		color: var(--muted);
+	}
+	.switch-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.hint {
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--muted);
 	}
 	.menu {
 		display: grid;

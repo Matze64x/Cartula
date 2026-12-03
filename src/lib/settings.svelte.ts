@@ -1,3 +1,5 @@
+import { DEFAULT_SORTING, type SortBy, type Sorting } from '../core';
+
 /**
  * Per-device preferences (not part of the data). Kept in localStorage, which can be unavailable
  * (private windows, blocked storage): then the defaults apply and changes last until the page is
@@ -12,9 +14,12 @@ interface Values {
 	backupPath: string | null;
 	/** The touch keyboard's bar: each slot as written in the settings (`parseSlot`), or null for the defaults */
 	keySlots: readonly string[] | null;
+	/** How folders show their contents (one choice for all folders) */
+	sorting: Sorting;
 }
 
-const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null };
+const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING };
+const SORT_BY: readonly SortBy[] = ['edited', 'name', 'custom'];
 
 function load(): Values {
 	try {
@@ -23,6 +28,10 @@ function load(): Values {
 			updates: raw.updates === 'ask' ? 'ask' : 'auto',
 			backupPath: typeof raw.backupPath === 'string' && raw.backupPath !== '' ? raw.backupPath : null,
 			keySlots: Array.isArray(raw.keySlots) && raw.keySlots.every((x) => typeof x === 'string') ? raw.keySlots : null,
+			sorting: {
+				by: SORT_BY.includes(raw.sorting?.by as SortBy) ? raw.sorting!.by : DEFAULT_SORTING.by,
+				foldersFirst: typeof raw.sorting?.foldersFirst === 'boolean' ? raw.sorting.foldersFirst : DEFAULT_SORTING.foldersFirst,
+			},
 		};
 	} catch {
 		return { ...DEFAULTS };
@@ -55,6 +64,13 @@ class Settings {
 	}
 	set keySlots(keySlots: readonly string[] | null) {
 		this.#set({ keySlots });
+	}
+
+	get sorting(): Sorting {
+		return this.#values.sorting;
+	}
+	set sorting(sorting: Sorting) {
+		this.#set({ sorting });
 	}
 
 	#set(changes: Partial<Values>) {

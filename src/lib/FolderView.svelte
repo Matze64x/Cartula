@@ -1,34 +1,41 @@
 <!--
-	A folder's contents (the top's at the start): its folders (by name), then its notes (the latest
-	changed first). A tap opens one. The search field finds notes in all folders by their title and text.
+	A folder's contents (the top's at the start), sorted as chosen (this device's `settings.sorting`).
+	A tap opens a note or folder; its ⋯ button, a long press (touch) or a right click opens its menu
+	(`onaction`). The search field finds notes in all folders by their title and text.
 -->
 <script lang="ts">
 	import { SelectableList, touchFirst } from 'keel/ui';
-	import { contentsOf, folderPath, noteTitle, type CartulaData, type Folder, type Id, type Note } from '../core';
+	import { folderPath, noteTitle, sortedContents, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
 	import { formatWhen, snippet } from './display';
 
 	let {
 		data,
 		folder,
+		sorting,
 		active,
 		onopenfolder,
 		onopennote,
+		onaction,
 	}: {
 		data: CartulaData;
 		/** null: the top */
 		folder: Id | null;
+		sorting: Sorting;
 		active: boolean;
 		onopenfolder: (id: Id) => void;
 		onopennote: (id: Id) => void;
+		/** A row's menu (rename, move, delete) */
+		onaction: (ref: EntryRef) => void;
 	} = $props();
 
 	type Item = { kind: 'folder'; folder: Folder; count: number } | { kind: 'note'; note: Note; title: string; path: string | null };
+
+	const LONG_PRESS_MS = 500;
 
 	let query = $state('');
 	let selected = $state<string | null>(null);
 	let list = $state<SelectableList<Item, string>>();
 
-	const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 	const latestFirst = (a: Item, b: Item) => (a.kind === 'note' && b.kind === 'note' ? b.note.edited - a.note.edited : 0);
 
 	const items = $derived.by((): Item[] => {
@@ -39,11 +46,9 @@
 				.filter((i) => i.title.toLowerCase().includes(q) || i.note.text.toLowerCase().includes(q))
 				.sort(latestFirst);
 		}
-		const { folders, notes } = contentsOf(data, folder);
-		return [
-			...folders.sort((a, b) => byName(a.name, b.name)).map((f) => ({ kind: 'folder' as const, folder: f, count: countIn(f.id) })),
-			...notes.map((note) => ({ kind: 'note' as const, note, title: noteTitle(note), path: null })).sort(latestFirst),
-		];
+		return sortedContents(data, folder, sorting).map((e): Item =>
+			e.kind === 'folder' ? { kind: 'folder', folder: e.folder, count: countIn(e.folder.id) } : { kind: 'note', note: e.note, title: noteTitle(e.note), path: null },
+		);
 	});
 
 	function countIn(id: Id): number {
@@ -55,12 +60,50 @@
 	}
 
 	const key = (i: Item) => (i.kind === 'folder' ? `f${i.folder.id}` : `n${i.note.id}`);
+	const refOf = (i: Item): EntryRef => (i.kind === 'folder' ? { kind: 'folder', id: i.folder.id } : { kind: 'note', id: i.note.id });
+
+	/** A long press opened the menu: the tap that ends it doesn't open the row too */
+	let menuOpened = false;
 
 	function open(i: Item) {
+		if (menuOpened) return void (menuOpened = false);
 		if (i.kind === 'folder') {
 			query = '';
 			onopenfolder(i.folder.id);
 		} else onopennote(i.note.id);
+	}
+
+	// ------------------------------------------------------------------ long press (touch)
+
+	let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number; pointer: number } | null = null;
+
+	function holdStart(e: PointerEvent, i: Item) {
+		if (e.pointerType === 'mouse') return;
+		holdEnd();
+		menuOpened = false;
+		const timer = setTimeout(() => {
+			hold = null;
+			menuOpened = true;
+			navigator.vibrate?.(15);
+			onaction(refOf(i));
+		}, LONG_PRESS_MS);
+		hold = { timer, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+	}
+
+	function holdMove(e: PointerEvent) {
+		// (scrolling: not a long press)
+		if (hold && e.pointerId === hold.pointer && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) holdEnd();
+	}
+
+	function holdEnd() {
+		if (hold) clearTimeout(hold.timer);
+		hold = null;
+	}
+
+	function menuButton(e: MouseEvent, i: Item) {
+		// (not the row's click: that would open it)
+		e.stopPropagation();
+		onaction(refOf(i));
 	}
 
 	/** Back to how the folder starts: no search */
@@ -91,22 +134,39 @@
 	showSelection={!touchFirst}
 >
 	{#snippet row(i)}
-		{#if i.kind === 'folder'}
-			<div class="row folder">
-				<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
-				<span class="name">{i.folder.name}</span>
-				<span class="meta">{i.count}</span>
-			</div>
-		{:else}
-			<div class="row note">
-				<div class="line">
-					<span class="name">{i.title}</span>
-					<span class="meta">{formatWhen(i.note.edited)}</span>
+		<div
+			class="row"
+			role="presentation"
+			onpointerdown={(e) => holdStart(e, i)}
+			onpointermove={holdMove}
+			onpointerup={holdEnd}
+			onpointercancel={holdEnd}
+			oncontextmenu={(e) => {
+				e.preventDefault();
+				holdEnd();
+				onaction(refOf(i));
+			}}
+		>
+			{#if i.kind === 'folder'}
+				<div class="main folder">
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
+					<span class="name">{i.folder.name}</span>
+					<span class="meta">{i.count}</span>
 				</div>
-				{#if i.path}<div class="path">{i.path}</div>{/if}
-				{#if snippet(i.note.text, i.note.name === null)}<div class="snippet">{snippet(i.note.text, i.note.name === null)}</div>{/if}
-			</div>
-		{/if}
+			{:else}
+				<div class="main note">
+					<div class="line">
+						<span class="name">{i.title}</span>
+						<span class="meta">{formatWhen(i.note.edited)}</span>
+					</div>
+					{#if i.path}<div class="path">{i.path}</div>{/if}
+					{#if snippet(i.note.text, i.note.name === null)}<div class="snippet">{snippet(i.note.text, i.note.name === null)}</div>{/if}
+				</div>
+			{/if}
+			<button type="button" class="more" tabindex="-1" aria-label="Actions for {i.kind === 'folder' ? i.folder.name : i.title}" onclick={(e) => menuButton(e, i)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
+			</button>
+		</div>
 	{/snippet}
 	{#snippet empty()}
 		<p class="empty">{query.trim() ? 'No note has this.' : folder === null ? 'No notes yet. Tap + to write one.' : 'This folder is empty.'}</p>
@@ -121,8 +181,34 @@
 		width: 100%;
 	}
 	.row {
-		padding: 0.6rem 1rem;
+		display: flex;
+		align-items: center;
 		min-height: var(--tap);
+	}
+	.main {
+		flex: 1;
+		min-width: 0;
+		padding: 0.6rem 0 0.6rem 1rem;
+	}
+	.more {
+		flex: none;
+		align-self: stretch;
+		min-width: var(--tap);
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--muted);
+		display: grid;
+		place-items: center;
+	}
+	@media (hover: hover) {
+		.more:hover {
+			color: var(--text);
+		}
+	}
+	.more svg {
+		width: 1.2rem;
+		height: 1.2rem;
 	}
 	.folder {
 		display: flex;
