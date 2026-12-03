@@ -5,6 +5,8 @@
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
 	import NoteEditor from './lib/NoteEditor.svelte';
+	import KeyBar from './lib/keyboard/KeyBar.svelte';
+	import { DEFAULT_SLOTS } from './lib/keyboard/keys';
 	import ImportDialog from './lib/ImportDialog.svelte';
 	import MoveDialog from './lib/MoveDialog.svelte';
 	import NameDialog from './lib/NameDialog.svelte';
@@ -67,6 +69,9 @@
 	/** A note is open (else the list) */
 	let editing = $state(false);
 	let editor = $state<NoteEditor>();
+	/** The note has the cursor (on a touch screen: the keyboard is up, with the key bar on it) */
+	let editorFocused = $state(false);
+	let keyBarHeight = $state(0);
 	let folderView = $state<FolderView>();
 	/** Where the list was scrolled to when a note opened */
 	let listScroll = 0;
@@ -344,12 +349,18 @@
 		bind:this={editor}
 		{workspace}
 		active={editing}
+		onfocuschange={(focused) => (editorFocused = focused)}
+		bottomInset={editing && editorFocused && touchFirst ? keyBarHeight : 0}
 		onleave={(reason) => {
 			void closeNote();
 			if (reason === 'deleted') notices.info('The note was deleted on another device.');
 		}}
 	/>
 </main>
+
+{#if editing && editorFocused && touchFirst}
+	<KeyBar slots={DEFAULT_SLOTS} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} onhide={() => editor?.hideKeyboard()} />
+{/if}
 
 {#if !editing && workspace.ready && !loadError}
 	<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->

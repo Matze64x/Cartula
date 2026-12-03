@@ -12,6 +12,8 @@
 	import { onMount, untrack } from 'svelte';
 	import { Annotation, Prec, Transaction } from '@codemirror/state';
 	import { keymap, type ViewUpdate } from '@codemirror/view';
+	import { indentLess, indentMore } from '@codemirror/commands';
+	import type { KeyAction } from './keyboard/keys';
 	import { attempt, showError } from 'keel/ui';
 	import { findNote, saveTyped, titleFromText, UNTITLED, type CartulaData, type Id } from '../core';
 	import { EditorState, EditorView, editorExtensions } from './editor/setup';
@@ -21,12 +23,18 @@
 		workspace,
 		active,
 		onleave,
+		onfocuschange,
+		bottomInset = 0,
 	}: {
 		workspace: Workspace;
 		/** Shown (else it waits, invisible, for the next note) */
 		active: boolean;
 		/** Escape was pressed, or the open note was deleted elsewhere */
 		onleave: (reason: 'escape' | 'deleted') => void;
+		/** The text got or lost the cursor (and with it, on a phone, the keyboard) */
+		onfocuschange?: (focused: boolean) => void;
+		/** What covers the bottom of the screen (the keyboard bar): the cursor is kept above it */
+		bottomInset?: number;
 	} = $props();
 
 	const SAVE_DELAY_MS = 400;
@@ -81,6 +89,10 @@
 
 	const extensions = () =>
 		editorExtensions(onUpdate, [
+			EditorView.updateListener.of((u) => {
+				if (u.focusChanged) onfocuschange?.(u.view.hasFocus);
+			}),
+			EditorView.scrollMargins.of(() => ({ bottom: bottomInset })),
 			Prec.high(
 				keymap.of([
 					{
@@ -215,6 +227,19 @@
 		show(EditorState.create({ doc: '', extensions: extensions() }));
 		pending = false;
 		view.focus();
+	}
+
+	/** A key of the keyboard bar */
+	export function runKey(action: KeyAction) {
+		if (!view) return;
+		if (action.kind === 'indent') indentMore(view);
+		else if (action.kind === 'outdent') indentLess(view);
+		else view.dispatch(view.state.replaceSelection(action.text), { scrollIntoView: true, userEvent: 'input.type' });
+	}
+
+	/** Takes the cursor out of the text, which closes a touch keyboard */
+	export function hideKeyboard() {
+		view?.contentDOM.blur();
 	}
 
 	/** Saves and lets go of the keyboard */
