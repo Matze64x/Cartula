@@ -86,7 +86,9 @@ test('rename, move and delete a note (with undo)', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Note actions' }).click();
 	await page.getByRole('button', { name: 'Move to…' }).click();
-	await page.getByRole('dialog', { name: /^Move/ }).getByRole('button', { name: 'Archive' }).click();
+	const picker = page.getByRole('dialog', { name: /^Move/ });
+	await picker.getByRole('button', { name: 'Archive' }).click();
+	await picker.getByRole('button', { name: 'Move to Archive' }).click();
 	await expect.poll(async () => (await stored(page)).notes[0]!.folder).toBe((await stored(page)).folders[0]!.id);
 
 	await page.getByRole('button', { name: 'Note actions' }).click();

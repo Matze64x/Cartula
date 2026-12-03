@@ -96,3 +96,46 @@ export function moveEntry(data: CartulaData, ref: EntryRef, before: EntryRef | n
 	order = [...rest.slice(0, index), order[from]!, ...rest.slice(index)];
 	return numbered(data, order);
 }
+
+/** A row of the list: an entry, how deep it is (0: directly in the shown folder), and whether it's an open folder */
+export interface Row {
+	readonly entry: Entry;
+	readonly depth: number;
+	readonly open: boolean;
+}
+
+/**
+ * The rows the list shows: a folder's contents (`expanded` null), or, as a tree, also the contents of
+ * the folders in `expanded`, below each of them, indented.
+ */
+export function listRows(data: CartulaData, folder: Id | null, sorting: Sorting, expanded: ReadonlySet<string> | null): Row[] {
+	const rows: Row[] = [];
+	const walk = (parent: Id | null, depth: number) => {
+		for (const entry of sortedContents(data, parent, sorting)) {
+			const open = entry.kind === 'folder' && expanded !== null && expanded.has(entry.folder.id);
+			rows.push({ entry, depth, open });
+			// (depth-limited: folders can't be inside themselves, but data being merged could be odd)
+			if (open && entry.kind === 'folder' && depth < 64) walk(entry.folder.id, depth + 1);
+		}
+	};
+	walk(folder, 0);
+	return rows;
+}
+
+/**
+ * Moves an entry one place up or down among its neighbors in the custom order (as shown with
+ * `sorting`); nothing at either end, or past the other kind with folders on top.
+ */
+export function stepEntry(data: CartulaData, ref: EntryRef, by: -1 | 1, sorting: Sorting): CartulaData {
+	const entry = ref.kind === 'folder' ? findFolder(data, ref.id) : findNote(data, ref.id);
+	if (!entry) return data;
+	const container = ref.kind === 'folder' ? (entry as Folder).parent : (entry as Note).folder;
+	const order = sortedContents(data, container, { ...sorting, by: 'custom' });
+	const from = order.findIndex((e) => e.kind === ref.kind && idOf(e) === ref.id);
+	const to = from + by;
+	const other = order[to];
+	if (from < 0 || !other || (sorting.foldersFirst && other.kind !== ref.kind)) return data;
+	// down: before the one after the next; up: before the previous
+	const before = by < 0 ? other : order[to + 1];
+	return moveEntry(data, ref, before ? refOf(before) : null, sorting);
+}

@@ -65,3 +65,30 @@ describe('custom order', () => {
 		expect(x.notes.map((n) => n.position)).toEqual([1, 3, 2]);
 	});
 });
+
+describe('rows', () => {
+	test('a folder’s contents, or a tree with the expanded folders’ contents below them', async () => {
+		const { listRows } = await import('../../src/core');
+		const sorting: Sorting = { by: 'name', foldersFirst: true };
+		const flat = listRows(d, null, sorting, null).map((r) => `${r.depth}${names([r.entry])[0]}`);
+		expect(flat).toEqual(['0[alpha]', '0[Zeta]', '0a note', '0b note']);
+		const tree = listRows(d, null, sorting, new Set([id(1)])).map((r) => `${r.depth}${names([r.entry])[0]}${r.open ? '▾' : ''}`);
+		expect(tree).toEqual(['0[alpha]', '0[Zeta]▾', '1inside', '0a note', '0b note']);
+	});
+
+	test('one step up or down in the custom order', async () => {
+		const { stepEntry } = await import('../../src/core');
+		const custom: Sorting = { by: 'custom', foldersFirst: false };
+		// ['[Zeta]', 'b note', '[alpha]', 'a note']
+		let x = stepEntry(d, { kind: 'note', id: id(4) }, -1, custom);
+		expect(names(sortedContents(x, null, custom))).toEqual(['[Zeta]', 'b note', 'a note', '[alpha]']);
+		x = stepEntry(x, { kind: 'folder', id: id(1) }, 1, custom);
+		expect(names(sortedContents(x, null, custom))).toEqual(['b note', '[Zeta]', 'a note', '[alpha]']);
+		expect(stepEntry(x, { kind: 'note', id: id(3) }, -1, custom)).toBe(x);
+		expect(stepEntry(x, { kind: 'folder', id: id(2) }, 1, custom)).toBe(x);
+		// folders on top: a note doesn't pass a folder
+		const top: Sorting = { by: 'custom', foldersFirst: true };
+		const y = stepEntry(d, { kind: 'note', id: id(3) }, -1, top);
+		expect(names(sortedContents(y, null, top))).toEqual(names(sortedContents(d, null, top)));
+	});
+});

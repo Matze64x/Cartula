@@ -17,13 +17,17 @@ interface Values {
 	keySlots: readonly string[] | null;
 	/** How folders show their contents (one choice for all folders) */
 	sorting: Sorting;
+	/** The list shows one folder at a time, or all folders as a tree */
+	view: 'folders' | 'tree';
+	/** The tree's open folders (ids) */
+	expanded: readonly string[];
 	/** Dark or light, or as the system is */
 	theme: ThemeChoice;
 	/** The editor's Markdown colors the user changed, per theme */
 	colors: ColorOverrides;
 }
 
-const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING, theme: 'dark', colors: NO_OVERRIDES };
+const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING, view: 'folders', expanded: [], theme: 'dark', colors: NO_OVERRIDES };
 const SORT_BY: readonly SortBy[] = ['edited', 'name', 'custom'];
 
 function load(): Values {
@@ -37,6 +41,8 @@ function load(): Values {
 				by: SORT_BY.includes(raw.sorting?.by as SortBy) ? raw.sorting!.by : DEFAULT_SORTING.by,
 				foldersFirst: typeof raw.sorting?.foldersFirst === 'boolean' ? raw.sorting.foldersFirst : DEFAULT_SORTING.foldersFirst,
 			},
+			view: raw.view === 'tree' ? 'tree' : 'folders',
+			expanded: Array.isArray(raw.expanded) ? raw.expanded.filter((x): x is string => typeof x === 'string') : [],
 			theme: raw.theme === 'auto' || raw.theme === 'light' ? raw.theme : 'dark',
 			colors: readOverrides(raw.colors),
 		};
@@ -78,6 +84,28 @@ class Settings {
 	}
 	set sorting(sorting: Sorting) {
 		this.#set({ sorting });
+	}
+
+	get view(): 'folders' | 'tree' {
+		return this.#values.view;
+	}
+	set view(view: 'folders' | 'tree') {
+		this.#set({ view });
+	}
+
+	get expanded(): readonly string[] {
+		return this.#values.expanded;
+	}
+	set expanded(expanded: readonly string[]) {
+		this.#set({ expanded });
+	}
+
+	/** Opens or closes a folder in the tree */
+	toggleExpanded(id: string) {
+		const open = new Set(this.#values.expanded);
+		if (open.has(id)) open.delete(id);
+		else open.add(id);
+		this.expanded = [...open];
 	}
 
 	get theme(): ThemeChoice {

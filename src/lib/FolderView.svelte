@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { SelectableList, touchFirst } from 'keel/ui';
-	import { folderPath, noteTitle, sortedContents, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
+	import { folderPath, listRows, noteTitle, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
 	import { formatWhen, snippet } from './display';
 	import Breadcrumb from './Breadcrumb.svelte';
 
@@ -13,23 +13,29 @@
 		data,
 		folder,
 		sorting,
+		expanded,
 		active,
 		onopenfolder,
 		onopennote,
 		onaction,
+		ontoggle,
 	}: {
 		data: CartulaData;
 		/** null: the top */
 		folder: Id | null;
 		sorting: Sorting;
+		/** All folders as a tree, these open (else one folder at a time) */
+		expanded: ReadonlySet<string> | null;
 		active: boolean;
 		onopenfolder: (id: Id | null) => void;
 		onopennote: (id: Id) => void;
 		/** A row's menu (rename, move, delete) */
 		onaction: (ref: EntryRef) => void;
+		/** Tree: a folder's row was tapped (open or close it) */
+		ontoggle: (id: Id) => void;
 	} = $props();
 
-	type Item = { kind: 'folder'; folder: Folder; count: number } | { kind: 'note'; note: Note; title: string; path: string | null };
+	type Item = ({ kind: 'folder'; folder: Folder; count: number; open: boolean } | { kind: 'note'; note: Note; title: string; path: string | null }) & { depth: number };
 
 	const LONG_PRESS_MS = 500;
 
@@ -43,12 +49,12 @@
 		const q = query.trim().toLowerCase();
 		if (q) {
 			return data.notes
-				.map((note) => ({ kind: 'note' as const, note, title: noteTitle(note), path: pathName(note.folder) }))
+				.map((note) => ({ kind: 'note' as const, note, title: noteTitle(note), path: pathName(note.folder), depth: 0 }))
 				.filter((i) => i.title.toLowerCase().includes(q) || i.note.text.toLowerCase().includes(q))
 				.sort(latestFirst);
 		}
-		return sortedContents(data, folder, sorting).map((e): Item =>
-			e.kind === 'folder' ? { kind: 'folder', folder: e.folder, count: countIn(e.folder.id) } : { kind: 'note', note: e.note, title: noteTitle(e.note), path: null },
+		return listRows(data, expanded ? null : folder, sorting, expanded).map(({ entry: e, depth, open }): Item =>
+			e.kind === 'folder' ? { kind: 'folder', folder: e.folder, count: countIn(e.folder.id), open, depth } : { kind: 'note', note: e.note, title: noteTitle(e.note), path: null, depth },
 		);
 	});
 
@@ -70,7 +76,8 @@
 		if (menuOpened) return void (menuOpened = false);
 		if (i.kind === 'folder') {
 			query = '';
-			onopenfolder(i.folder.id);
+			if (expanded) ontoggle(i.folder.id);
+			else onopenfolder(i.folder.id);
 		} else onopennote(i.note.id);
 	}
 
@@ -121,7 +128,7 @@
 <div class="search">
 	<input type="search" placeholder="Search all notes" aria-label="Search all notes" bind:value={query} autocomplete="off" />
 </div>
-{#if !query.trim()}<Breadcrumb {data} {folder} onopen={onopenfolder} />{/if}
+{#if !query.trim() && !expanded}<Breadcrumb {data} {folder} onopen={onopenfolder} />{/if}
 
 <SelectableList
 	bind:this={list}
@@ -138,6 +145,7 @@
 	{#snippet row(i)}
 		<div
 			class="row"
+			style:--depth={i.depth}
 			role="presentation"
 			onpointerdown={(e) => holdStart(e, i)}
 			onpointermove={holdMove}
@@ -151,6 +159,7 @@
 		>
 			{#if i.kind === 'folder'}
 				<div class="main folder">
+					{#if expanded}<span class="chevron" class:open={i.open} aria-hidden="true">▸</span>{/if}
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
 					<span class="name">{i.folder.name}</span>
 					<span class="meta">{i.count}</span>
@@ -190,7 +199,15 @@
 	.main {
 		flex: 1;
 		min-width: 0;
-		padding: 0.6rem 0 0.6rem 1rem;
+		padding: 0.6rem 0 0.6rem calc(1rem + var(--depth, 0) * 1.25rem);
+	}
+	.chevron {
+		width: 0.8rem;
+		color: var(--muted);
+		transition: transform 0.1s;
+	}
+	.chevron.open {
+		transform: rotate(90deg);
 	}
 	.more {
 		flex: none;

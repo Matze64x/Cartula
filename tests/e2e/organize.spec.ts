@@ -50,7 +50,11 @@ test('a row’s ⋯: rename, move and delete (with Undo) right from the list', a
 
 	await row(page, 'Named').getByRole('button', { name: 'Actions for Named' }).click();
 	await page.getByRole('dialog', { name: 'Named' }).getByRole('button', { name: 'Move to…' }).click();
-	await page.getByRole('dialog', { name: /^Move/ }).getByRole('button', { name: 'Target' }).click();
+	const picker = page.getByRole('dialog', { name: /^Move/ });
+	// (the picker shows the list, notes too; a folder opens, then "Move to …")
+	await expect(picker.getByText('Named', { exact: true })).toBeVisible();
+	await picker.getByRole('button', { name: 'Target' }).click();
+	await picker.getByRole('button', { name: 'Move to Target' }).click();
 	await expect(row(page, 'Named')).toHaveCount(0);
 	await expect(row(page, 'Target')).toContainText('1');
 
@@ -83,25 +87,6 @@ test('a long press (touch) or a right click (mouse) opens a row’s menu, not th
 	await expect(list(page)).toBeVisible();
 });
 
-/** Drags a row by its handle to the middle (`at` 0.5) or an edge of another row (or the "up" row) */
-async function drag(page: Page, name: string, to: string | 'up', at = 0.5) {
-	const handle = page.getByRole('button', { name: `Drag ${name}`, exact: true });
-	const target = to === 'up' ? page.locator('li.up') : page.getByRole('listbox', { name: 'x' }).or(page.locator('li.row').filter({ hasText: to }));
-	const box = (await target.first().boundingBox())!;
-	const y = box.y + box.height * at;
-	await handle.evaluate(
-		(el, y) => {
-			const r = el.getBoundingClientRect();
-			const ev = (t: string, cy: number) => new PointerEvent(t, { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: r.x + 10, clientY: cy, bubbles: true });
-			el.dispatchEvent(ev('pointerdown', r.y + r.height / 2));
-			el.dispatchEvent(ev('pointermove', (r.y + y) / 2));
-			el.dispatchEvent(ev('pointermove', y));
-			el.dispatchEvent(ev('pointerup', y));
-		},
-		y,
-	);
-}
-
 const editNames = (page: Page) => page.getByRole('list', { name: 'Select notes and folders' }).locator('li.row .name').allTextContents();
 
 test.describe('Edit mode', () => {
@@ -116,7 +101,9 @@ test.describe('Edit mode', () => {
 		await page.getByRole('checkbox', { name: 'Select two' }).check();
 		await expect(page.getByText('2 selected')).toBeVisible();
 		await page.getByRole('button', { name: 'Move to…' }).click();
-		await page.getByRole('dialog', { name: 'Move 2 items to' }).getByRole('button', { name: 'Box' }).click();
+		const picker = page.getByRole('dialog', { name: 'Move 2 items to' });
+		await picker.getByRole('button', { name: 'Box' }).click();
+		await picker.getByRole('button', { name: 'Move to Box' }).click();
 		await expect.poll(() => editNames(page)).toEqual(['Box', 'three']);
 
 		await page.getByRole('checkbox', { name: 'Select Box' }).check();
@@ -129,51 +116,72 @@ test.describe('Edit mode', () => {
 		await expect(row(page, 'Box')).toContainText('2');
 	});
 
-	test('dragging a row onto a folder moves it in; the "up" row moves it out again', async ({ page }) => {
-		await newFolder(page, 'Box');
-		await page.getByRole('button', { name: 'Back' }).click();
-		await writeNote(page, 'Loose');
-		await page.getByRole('button', { name: 'Edit' }).click();
-		await drag(page, 'Loose', 'Box');
-		await expect.poll(() => editNames(page)).toEqual(['Box']);
-		// (in Edit mode, a folder opens from the list as usual: Done, open it, Edit again)
-		await page.getByRole('button', { name: 'Done' }).click();
-		await row(page, 'Box').click();
-		await page.getByRole('button', { name: 'Edit' }).click();
-		await expect.poll(() => editNames(page)).toEqual(['Loose']);
-		await drag(page, 'Loose', 'up');
-		await expect.poll(() => editNames(page)).toEqual([]);
-		await page.getByRole('button', { name: 'Done' }).click();
-		await page.getByRole('button', { name: 'Back' }).click();
-		await expect(row(page, 'Loose')).toBeVisible();
-	});
-
-	test('custom order: dragging between rows changes the order (kept after a reload)', async ({ page }) => {
+	test('custom order: ↑ and ↓ move a row a place (kept after a reload); without it there are none', async ({ page }) => {
 		await writeNote(page, 'A');
 		await writeNote(page, 'B');
 		await writeNote(page, 'C');
+		await page.getByRole('button', { name: 'Edit' }).click();
+		await expect(page.getByRole('button', { name: /^Move . up$/ })).toHaveCount(0);
+		await page.getByRole('button', { name: 'Done' }).click();
 		await sortBy(page, 'Custom');
 		await page.getByRole('button', { name: 'Edit' }).click();
 		// (written in the same second or not: start from the order shown)
 		const [x, y, z] = (await editNames(page)) as [string, string, string];
-		// the last above the first (the top edge of its row)
-		await drag(page, z, x, 0.1);
+		await expect(page.getByRole('button', { name: `Move ${x} up` })).toBeDisabled();
+		await expect(page.getByRole('button', { name: `Move ${z} down` })).toBeDisabled();
+		await page.getByRole('button', { name: `Move ${z} up` }).click();
+		await expect.poll(() => editNames(page)).toEqual([x, z, y]);
+		await page.getByRole('button', { name: `Move ${x} down` }).click();
 		await expect.poll(() => editNames(page)).toEqual([z, x, y]);
-		// the first below the last (its bottom edge)
-		await drag(page, z, y, 0.9);
-		await expect.poll(() => editNames(page)).toEqual([x, y, z]);
 		await page.reload();
 		await waitForApp(page);
-		await expect.poll(() => rowNames(page)).toEqual([x, y, z]);
+		await expect.poll(() => rowNames(page)).toEqual([z, x, y]);
+	});
+});
+
+test.describe('tree view', () => {
+	test('all folders inline: a tap opens or closes a folder (remembered); new notes and folders go into a folder from its menu', async ({ page }) => {
+		await newFolder(page, 'Outer');
+		await newFolder(page, 'Inner');
+		await writeNote(page, 'Deep note');
+		await page.getByRole('navigation', { name: 'Folder path' }).getByRole('button', { name: 'Cartula' }).click();
+		await page.getByRole('button', { name: 'Folder actions' }).click();
+		await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Tree' }).click();
+		await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
+		expect(await rowNames(page)).toEqual(['Outer']);
+		await row(page, 'Outer').click();
+		await row(page, 'Inner').click();
+		expect(await rowNames(page)).toEqual(['Outer', 'Inner', 'Deep note']);
+		// (no path: the tree starts at the top)
+		await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
+		await page.reload();
+		await waitForApp(page);
+		expect(await rowNames(page)).toEqual(['Outer', 'Inner', 'Deep note']);
+
+		await row(page, 'Outer').getByRole('button', { name: 'Actions for Outer' }).click();
+		await page.getByRole('dialog', { name: 'Outer' }).getByRole('button', { name: 'New note in it' }).click();
+		await page.keyboard.insertText('Fresh');
+		await expect.poll(async () => (await stored(page)).notes.find((n) => n.text === 'Fresh')?.folder).toBe((await stored(page)).folders.find((f) => f.name === 'Outer')!.id);
+		await page.getByRole('button', { name: 'Back' }).click();
+
+		await row(page, 'Outer').click();
+		expect(await rowNames(page)).toEqual(['Outer']);
 	});
 
-	test('without the custom order, dragging between rows does nothing', async ({ page }) => {
-		await writeNote(page, 'A');
-		await writeNote(page, 'B');
-		await page.getByRole('button', { name: 'Edit' }).click();
-		const before = await editNames(page);
-		await drag(page, before[1]!, before[0]!, 0.1);
-		await page.waitForTimeout(300);
-		expect(await editNames(page)).toEqual(before);
+	test('Move to… shows the tree: choose a folder (or the top)', async ({ page }) => {
+		await newFolder(page, 'Outer');
+		await newFolder(page, 'Inner');
+		await page.getByRole('navigation', { name: 'Folder path' }).getByRole('button', { name: 'Cartula' }).click();
+		await writeNote(page, 'Mover');
+		await page.getByRole('button', { name: 'Folder actions' }).click();
+		await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Tree' }).click();
+		await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
+		await row(page, 'Mover').getByRole('button', { name: 'Actions for Mover' }).click();
+		await page.getByRole('dialog', { name: 'Mover' }).getByRole('button', { name: 'Move to…' }).click();
+		const picker = page.getByRole('dialog', { name: /^Move/ });
+		await picker.getByRole('button', { name: 'Open Outer' }).click();
+		await picker.getByRole('button', { name: 'Inner', exact: true }).click();
+		await picker.getByRole('button', { name: 'Move to Inner' }).click();
+		await expect.poll(async () => (await stored(page)).notes[0]!.folder).toBe((await stored(page)).folders.find((f) => f.name === 'Inner')!.id);
 	});
 });

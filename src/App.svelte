@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { flushSync, tick } from 'svelte';
 	import { displayKeys, errorMessage, Modal, NoticeMessage, Notices, notices, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
 	import Breadcrumb from './lib/Breadcrumb.svelte';
-	import EditList, { type DropTarget } from './lib/EditList.svelte';
+	import EditList from './lib/EditList.svelte';
 	import NoteEditor from './lib/NoteEditor.svelte';
 	import KeyBar from './lib/keyboard/KeyBar.svelte';
 	import { slotsFrom } from './lib/keyboard/keys';
@@ -18,7 +18,7 @@
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
 	import { applyTheme, colorsFor, effectiveTheme } from './lib/theme';
-	import { addFolder, contentsOf, isInside, moveEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+	import { addFolder, contentsOf, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
@@ -98,12 +98,19 @@
 	});
 
 	const currentFolder = $derived(folder === null ? undefined : findFolder(data, folder));
+	/** The list shows all folders as a tree (else one folder at a time) */
+	const tree = $derived(settings.view === 'tree');
+	const expandedSet = $derived(tree ? new Set(settings.expanded) : null);
+	// (the tree starts at the top)
+	$effect(() => {
+		if (tree) folder = null;
+	});
 
 	/** A new note in the shown folder, the cursor in it (right in the tap: iOS shows the keyboard only then) */
-	function newNote() {
+	function newNote(into: Id | null = folder) {
 		if (busy) return;
 		if (!editing) listScroll = window.scrollY;
-		editor?.startNew(folder);
+		editor?.startNew(into);
 		editing = true;
 		window.scrollTo(0, 0);
 	}
@@ -142,7 +149,7 @@
 	type Menu = 'note' | 'folder' | { kind: 'entry'; ref: EntryRef } | null;
 	let menu = $state<Menu>(null);
 	type Ask =
-		| { kind: 'new-folder' }
+		| { kind: 'new-folder'; parent?: Id | null }
 		| { kind: 'rename-folder'; id: Id }
 		| { kind: 'rename-note'; id: Id }
 		| { kind: 'move-note'; id: Id }
@@ -191,11 +198,14 @@
 			if (a.kind === 'new-folder' && name) {
 				let id: Id | null = null;
 				await workspace.edit(`New folder “${name}”`, (d, now) => {
-					const r = addFolder(d, folder, name, now);
+					const r = addFolder(d, a.parent === undefined ? folder : a.parent, name, now);
 					id = r.id;
 					return r.data;
 				});
-				if (id) openFolder(id);
+				// (one folder at a time: the new one opens; tree: it shows, its parent open)
+				if (id && tree) {
+					if (a.parent) settings.expanded = [...new Set([...settings.expanded, a.parent])];
+				} else if (id) openFolder(id);
 			} else if (a.kind === 'rename-folder' && name) await workspace.edit(`Rename folder “${name}”`, (d, now) => renameFolder(d, a.id, name, now));
 			else if (a.kind === 'rename-note') await workspace.edit('Rename note', (d, now) => renameNote(d, a.id, name, now));
 			return null;
@@ -268,14 +278,9 @@
 		picked = new Set();
 	});
 
-	function dropped(ref: EntryRef, target: DropTarget) {
-		void run(async () => {
-			if ('into' in target) {
-				const into = target.into;
-				await workspace.edit('Move', (d, now) => (ref.kind === 'note' ? moveNote(d, ref.id, into, now) : moveFolder(d, ref.id, into, now)));
-			} else await workspace.edit('Change the order', (d) => moveEntry(d, ref, target.before, settings.sorting));
-			return null;
-		});
+	/** ↑ ↓ in Edit mode: a place up or down in the custom order */
+	function stepped(ref: EntryRef, by: -1 | 1) {
+		void run(async () => (await workspace.edit('Change the order', (d) => stepEntry(d, ref, by, settings.sorting)), null));
 	}
 
 	function movePicked(target: Id | null) {
@@ -392,7 +397,7 @@
 	$effect(() =>
 		shortcuts.add([
 			{ keys: ['?'], description: 'Show the keyboard shortcuts', group: 'General', inDialog: true, when: () => !shortcuts.helpOpen, run: () => (shortcuts.helpOpen = true) },
-			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing, run: newNote },
+			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing, run: () => newNote() },
 			{ keys: ['Escape'], description: 'Back (out of a note, Edit mode, or up a folder)', group: 'General', inFields: true, when: () => editing || organizing || currentFolder !== undefined, run: () => (organizing && !editing ? organize(false) : back()) },
 			{ keys: ['/'], description: 'Search', group: 'General', when: () => !editing, run: () => document.querySelector<HTMLInputElement>('input[type=search]')?.focus() },
 			{ keys: ['Mod+z'], description: 'Undo the last change (in a note: the last typing)', group: 'General', when: () => !busy, run: undo },
@@ -446,8 +451,8 @@
 	{:else if workspace.ready}
 		{#if organizing}
 			<div hidden={editing}>
-				<Breadcrumb {data} {folder} onopen={openFolder} />
-				<EditList {data} {folder} sorting={settings.sorting} bind:selected={picked} ondrop={dropped} />
+				{#if !tree}<Breadcrumb {data} {folder} onopen={openFolder} />{/if}
+				<EditList {data} {folder} sorting={settings.sorting} expanded={expandedSet} bind:selected={picked} onstep={stepped} ontoggle={(id) => settings.toggleExpanded(id)} />
 			</div>
 		{/if}
 		<div hidden={editing || organizing}>
@@ -460,6 +465,8 @@
 				onopenfolder={openFolder}
 				onopennote={openNote}
 				onaction={(ref) => (menu = { kind: 'entry', ref })}
+				expanded={expandedSet}
+				ontoggle={(id) => settings.toggleExpanded(id)}
 			/>
 		</div>
 	{/if}
@@ -495,7 +502,7 @@
 			>
 		</button>
 		<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->
-		<button class="add primary" aria-label="New note" title="n" onclick={newNote}>
+		<button class="add primary" aria-label="New note" title="n" onclick={() => newNote()}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
 		</button>
 	</div>
@@ -539,7 +546,16 @@
 			<label class="switch-row"
 				><input type="checkbox" role="switch" checked={settings.sorting.foldersFirst} onchange={(e) => (settings.sorting = { ...settings.sorting, foldersFirst: e.currentTarget.checked })} /> Folders on top</label
 			>
-			<p class="muted hint">For all folders, on this device.{settings.sorting.by === 'custom' ? ' Change the order by dragging in Edit mode.' : ''}</p>
+			<span class="label">View</span>
+			<Segmented
+				label="View"
+				options={[
+					{ value: 'folders', label: 'One folder' },
+					{ value: 'tree', label: 'Tree' },
+				]}
+				bind:value={() => settings.view, (v: 'folders' | 'tree') => (settings.view = v)}
+			/>
+			<p class="muted hint">For all folders, on this device.{settings.sorting.by === 'custom' ? ' Change the order with ↑ ↓ in Edit mode.' : ''}</p>
 		</div>
 		<div class="menu">
 			<button
@@ -579,6 +595,24 @@
 			<button type="button" disabled={!entry} onclick={() => rowAction(ref, 'rename')}>Rename…</button>
 			<button type="button" disabled={!entry} onclick={() => rowAction(ref, 'move')}>Move to…</button>
 			<button type="button" class="danger" disabled={!entry} onclick={() => rowAction(ref, 'delete')}>Delete{entry?.isFolder ? ' folder' : ''}</button>
+			{#if ref.kind === 'folder' && entry}
+				<button
+					type="button"
+					onclick={() => {
+						// (the menu closes first, giving the focus back to where it was; then the new note takes
+						// it, still within the tap: iOS shows the keyboard only then)
+						flushSync(() => (menu = null));
+						newNote(ref.id);
+					}}>New note in it</button
+				>
+				<button
+					type="button"
+					onclick={() => {
+						menu = null;
+						ask = { kind: 'new-folder', parent: ref.id };
+					}}>New folder in it</button
+				>
+			{/if}
 		</div>
 	</Modal>
 {/if}
@@ -600,19 +634,42 @@
 	/>
 {:else if ask?.kind === 'move-note'}
 	{@const note = findNote(data, ask.id)}
-	<MoveDialog {data} what={note ? `“${noteTitle(note)}”` : 'the note'} current={note?.folder ?? null} onmove={moveTo} onclose={() => (ask = null)} />
+	<MoveDialog
+		{data}
+		what={note ? `“${noteTitle(note)}”` : 'the note'}
+		start={note?.folder ?? null}
+		moving={[{ kind: 'note', id: ask.id }]}
+		sorting={settings.sorting}
+		{tree}
+		expanded={new Set(settings.expanded)}
+		onmove={moveTo}
+		onclose={() => (ask = null)}
+	/>
 {:else if ask?.kind === 'move-picked'}
 	<MoveDialog
 		{data}
 		what={pickedRefs.length === 1 ? 'one item' : `${pickedRefs.length} items`}
-		current={folder}
-		moving={pickedRefs.filter((r) => r.kind === 'folder').map((r) => r.id)}
+		start={folder}
+		moving={pickedRefs}
+		sorting={settings.sorting}
+		{tree}
+		expanded={new Set(settings.expanded)}
 		onmove={movePicked}
 		onclose={() => (ask = null)}
 	/>
 {:else if ask?.kind === 'move-folder'}
 	{@const f = findFolder(data, ask.id)}
-	<MoveDialog {data} what={f ? `“${f.name}”` : 'the folder'} current={f?.parent ?? null} moving={ask.id} onmove={moveTo} onclose={() => (ask = null)} />
+	<MoveDialog
+		{data}
+		what={f ? `“${f.name}”` : 'the folder'}
+		start={f?.parent ?? null}
+		moving={[{ kind: 'folder', id: ask.id }]}
+		sorting={settings.sorting}
+		{tree}
+		expanded={new Set(settings.expanded)}
+		onmove={moveTo}
+		onclose={() => (ask = null)}
+	/>
 {:else if ask?.kind === 'delete-folder'}
 	{@const id = ask.id}
 	{@const f = findFolder(data, id)}
