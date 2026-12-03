@@ -4,6 +4,7 @@
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
+	import Breadcrumb from './lib/Breadcrumb.svelte';
 	import EditList, { type DropTarget } from './lib/EditList.svelte';
 	import NoteEditor from './lib/NoteEditor.svelte';
 	import KeyBar from './lib/keyboard/KeyBar.svelte';
@@ -402,7 +403,7 @@
 		]),
 	);
 
-	const title = $derived(editing ? (editor?.title() ?? '') : (currentFolder?.name ?? 'Cartula'));
+	const title = $derived(editing ? (editor?.title() ?? '') : 'Cartula');
 	const openNoteId = $derived(editing ? editor?.openId() : null);
 </script>
 
@@ -410,12 +411,12 @@
 <input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
 
 <header>
-	{#if editing || currentFolder}
+	{#if editing}
 		<button class="icon back" aria-label="Back" title="Esc" onclick={back}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z" /></svg>
 		</button>
 	{/if}
-	<h1 class:top={!editing && !currentFolder}>{title}</h1>
+	<h1 class:top={!editing}>{title}</h1>
 	<div class="tools">
 		{#if organizing && !editing}
 			<button class="primary done" onclick={() => organize(false)}>Done</button>
@@ -445,6 +446,7 @@
 	{:else if workspace.ready}
 		{#if organizing}
 			<div hidden={editing}>
+				<Breadcrumb {data} {folder} onopen={openFolder} />
 				<EditList {data} {folder} sorting={settings.sorting} bind:selected={picked} ondrop={dropped} />
 			</div>
 		{/if}

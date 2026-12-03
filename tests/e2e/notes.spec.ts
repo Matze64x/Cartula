@@ -51,7 +51,7 @@ test('folders: new notes go into the shown one; back goes up', async ({ page }) 
 	await writeNote(page, 'Inside work');
 	await expect(row(page, 'Inside work')).toBeVisible();
 	await page.getByRole('button', { name: 'Back' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cartula');
+	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
 	await expect(row(page, 'Work')).toContainText('1');
 	await expect(row(page, 'Inside work')).toHaveCount(0);
 	const data = await stored(page);
@@ -105,7 +105,7 @@ test('deleting a folder with notes asks first, and can be undone', async ({ page
 	await page.getByRole('button', { name: 'Folder actions' }).click();
 	await page.getByRole('button', { name: 'Delete folder' }).click();
 	await page.getByRole('dialog', { name: 'Delete folder?' }).getByRole('button', { name: 'Delete' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cartula');
+	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
 	expect(await stored(page)).toEqual({ folders: [], notes: [] });
 	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
 	await expect(row(page, 'Old')).toBeVisible();
@@ -155,4 +155,18 @@ test('the note and folder menus close with their ×', async ({ page }) => {
 	await page.getByRole('button', { name: 'Folder actions' }).click();
 	await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
 	await expect(page.getByRole('dialog', { name: 'Notes' })).toBeHidden();
+});
+
+test('the path below the search: back one folder, or straight to any folder on the way', async ({ page }) => {
+	await newFolder(page, 'Outer');
+	await newFolder(page, 'Inner');
+	const path = page.getByRole('navigation', { name: 'Folder path' });
+	await expect(path).toHaveText(/Cartula\s*›\s*Outer\s*›\s*Inner/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cartula');
+	await path.getByRole('button', { name: 'Back' }).click();
+	await expect(path.locator('[aria-current=page]')).toHaveText('Outer');
+	await newFolder(page, 'Second');
+	await path.getByRole('button', { name: 'Cartula' }).click();
+	await expect(path).toHaveCount(0);
+	await expect(row(page, 'Outer')).toBeVisible();
 });

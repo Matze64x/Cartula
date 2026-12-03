@@ -53,5 +53,5 @@ export async function newFolder(page: Page, name: string) {
 	const dialog = page.getByRole('dialog', { name: 'New folder' });
 	await dialog.getByLabel('Name').fill(name);
 	await dialog.getByRole('button', { name: 'Create' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+	await expect(page.getByRole('navigation', { name: 'Folder path' }).locator('[aria-current=page]')).toHaveText(name);
 }

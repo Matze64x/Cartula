@@ -7,6 +7,7 @@
 	import { SelectableList, touchFirst } from 'keel/ui';
 	import { folderPath, noteTitle, sortedContents, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
 	import { formatWhen, snippet } from './display';
+	import Breadcrumb from './Breadcrumb.svelte';
 
 	let {
 		data,
@@ -22,7 +23,7 @@
 		folder: Id | null;
 		sorting: Sorting;
 		active: boolean;
-		onopenfolder: (id: Id) => void;
+		onopenfolder: (id: Id | null) => void;
 		onopennote: (id: Id) => void;
 		/** A row's menu (rename, move, delete) */
 		onaction: (ref: EntryRef) => void;
@@ -120,6 +121,7 @@
 <div class="search">
 	<input type="search" placeholder="Search all notes" aria-label="Search all notes" bind:value={query} autocomplete="off" />
 </div>
+{#if !query.trim()}<Breadcrumb {data} {folder} onopen={onopenfolder} />{/if}
 
 <SelectableList
 	bind:this={list}

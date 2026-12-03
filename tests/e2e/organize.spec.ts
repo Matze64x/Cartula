@@ -59,7 +59,7 @@ test('a row’s ⋯: rename, move and delete (with Undo) right from the list', a
 	await page.getByRole('dialog', { name: 'Delete folder?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(rows(page)).toHaveCount(0);
 	// (still at the top)
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cartula');
+	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
 	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
 	await expect(row(page, 'Target')).toBeVisible();
 	expect((await stored(page)).notes.map((n) => n.name)).toEqual(['Named']);
@@ -86,7 +86,7 @@ test('a long press (touch) or a right click (mouse) opens a row’s menu, not th
 /** Drags a row by its handle to the middle (`at` 0.5) or an edge of another row (or the "up" row) */
 async function drag(page: Page, name: string, to: string | 'up', at = 0.5) {
 	const handle = page.getByRole('button', { name: `Drag ${name}`, exact: true });
-	const target = to === 'up' ? page.locator('.up') : page.getByRole('listbox', { name: 'x' }).or(page.locator('li.row').filter({ hasText: to }));
+	const target = to === 'up' ? page.locator('li.up') : page.getByRole('listbox', { name: 'x' }).or(page.locator('li.row').filter({ hasText: to }));
 	const box = (await target.first().boundingBox())!;
 	const y = box.y + box.height * at;
 	await handle.evaluate(
