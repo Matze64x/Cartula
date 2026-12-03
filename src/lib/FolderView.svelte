@@ -118,8 +118,6 @@
 	function menuButton(e: MouseEvent, i: Item) {
 		// (not the row's click: that would open it)
 		e.stopPropagation();
-		// (on a phone the menu's closing mustn't give the focus back to it: it would stay lit up)
-		if (touchFirst && e.currentTarget instanceof HTMLElement) e.currentTarget.blur();
 		onaction(refOf(i));
 	}
 
