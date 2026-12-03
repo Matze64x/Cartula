@@ -19,7 +19,7 @@ describe('format', () => {
 	});
 
 	test('empty data', () => {
-		expect(serializeCartula(EMPTY_DATA)).toBe('{\n\t"version": 1,\n\t"folders": [],\n\t"notes": []\n}\n');
+		expect(serializeCartula(EMPTY_DATA)).toBe('{\n\t"version": 2,\n\t"folders": [],\n\t"notes": []\n}\n');
 		expect(parseCartula(serializeCartula(EMPTY_DATA))).toMatchObject({ ok: true, data: EMPTY_DATA });
 	});
 
@@ -41,7 +41,7 @@ describe('format', () => {
 			const r = parseCartula(JSON.stringify(o));
 			return r.ok ? [] : r.errors;
 		};
-		expect(bad((o) => (o['version'] = 2))[0]?.message).toContain('newer version');
+		expect(bad((o) => (o['version'] = 3))[0]?.message).toContain('newer version');
 		expect(bad((o) => ((o['folders'] as { name: string }[])[0]!.name = 'a/b'))[0]?.path).toBe('folders[0].name');
 		expect(bad((o) => ((o['notes'] as { folder: string }[])[0]!.folder = '99'))[0]?.message).toContain('No folder');
 		expect(bad((o) => ((o['folders'] as { parent: string }[])[0]!.parent = '2'))[0]?.message).toContain('inside themselves');
@@ -63,4 +63,23 @@ test('the fixture is in the exact serialized form (e2e tests compare exports wit
 	const text = readFileSync(new URL('../fixtures/example.json', import.meta.url), 'utf8');
 	const r = parseCartula(text);
 	expect(r.ok && serializeCartula(r.data)).toBe(text);
+});
+
+test('version 1 (before positions) is read, every position null, and written as version 2', async () => {
+	const { readFileSync } = await import('node:fs');
+	const v1 = readFileSync(new URL('../fixtures/example-v1.json', import.meta.url), 'utf8');
+	const v2 = readFileSync(new URL('../fixtures/example.json', import.meta.url), 'utf8');
+	const r = parseCartula(v1);
+	expect(r.ok && r.warnings).toEqual([]);
+	expect(r.ok && [...r.data.folders, ...r.data.notes].every((x) => x.position === null)).toBe(true);
+	expect(r.ok && serializeCartula(r.data)).toBe(v2);
+});
+
+test('positions: numbers or null', () => {
+	const o = JSON.parse(serializeCartula(example)) as { notes: Record<string, unknown>[] };
+	o.notes[0]!['position'] = 'first';
+	const r = parseCartula(JSON.stringify(o));
+	expect(r.ok ? [] : r.errors[0]?.path).toBe('notes[0].position');
+	o.notes[0]!['position'] = 2.5;
+	expect(parseCartula(JSON.stringify(o)).ok).toBe(true);
 });

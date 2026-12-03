@@ -71,6 +71,7 @@ class Merger {
 			id: o.id,
 			name: this.field(o.id, b?.name, o.name, t.name, w, !!b),
 			parent: this.field(o.id, b?.parent, o.parent, t.parent, w, !!b),
+			position: this.field(o.id, b?.position, o.position, t.position, w, !!b),
 			edited: Math.max(o.edited, t.edited) as Folder['edited'],
 		};
 	}
@@ -95,6 +96,7 @@ class Merger {
 		return {
 			id: o.id,
 			folder: this.field(o.id, b?.folder, o.folder, t.folder, w, !!b),
+			position: this.field(o.id, b?.position, o.position, t.position, w, !!b),
 			name: this.field(o.id, b?.name, o.name, t.name, w, !!b),
 			text,
 			created: Math.min(o.created, t.created) as Note['created'],
@@ -108,7 +110,7 @@ class Merger {
 		if (id === null) return; // the same copy exists already
 		this.taken.add(id);
 		const name = toName(`${noteTitle(other)} (conflict)`) ?? `${UNTITLED} (conflict)`;
-		this.copies.push({ id, folder: folder ?? other.folder, name, text: other.text, created: other.edited, edited: other.edited });
+		this.copies.push({ id, folder: folder ?? other.folder, position: null, name, text: other.text, created: other.edited, edited: other.edited });
 	}
 }
 
@@ -171,7 +173,7 @@ export function merge(base: CartulaData | null, ours: CartulaData, theirs: Cartu
 
 	// folders moved into each other on two devices: the cycle is cut where its smallest id is
 	folders = cutCycles(folders);
-	const notesFinal = notes.map((n) => (n.folder !== null && !present.has(n.folder) ? { ...n, folder: null } : n));
+	const notesFinal = notes.map((n) => (n.folder !== null && !present.has(n.folder) ? { ...n, folder: null, position: null } : n));
 
 	return {
 		data: { folders: folders.sort(byId), notes: notesFinal.sort(byId) },
@@ -188,12 +190,12 @@ function cutCycles(folders: Folder[]): Folder[] {
 			if (seen.includes(at)) {
 				const cycle = seen.slice(seen.indexOf(at));
 				const cut = cycle.reduce((a, b) => (compareIds(a.id, b.id) <= 0 ? a : b));
-				byIdNow.set(cut.id, { ...cut, parent: null });
+				byIdNow.set(cut.id, { ...cut, parent: null, position: null });
 				break;
 			}
 			seen.push(at);
 		}
 	}
 	// (a parent that isn't there: to the top)
-	return [...byIdNow.values()].map((f) => (f.parent !== null && !byIdNow.has(f.parent) ? { ...f, parent: null } : f));
+	return [...byIdNow.values()].map((f) => (f.parent !== null && !byIdNow.has(f.parent) ? { ...f, parent: null, position: null } : f));
 }

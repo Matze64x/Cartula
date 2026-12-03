@@ -88,7 +88,7 @@ export function addNote(data: CartulaData, folder: Id | null, now: UtcSeconds, t
 	checkFolder(data, folder);
 	if (name !== null) checkName(name);
 	const id = newId(ids(data));
-	const note: Note = { id, folder, name, text: normalizeText(text), created: now, edited: now };
+	const note: Note = { id, folder, position: null, name, text: normalizeText(text), created: now, edited: now };
 	return { data: { ...data, notes: inserted(data.notes, note) }, id };
 }
 
@@ -114,7 +114,7 @@ export function moveNote(data: CartulaData, id: Id, folder: Id | null, now: UtcS
 	const note = noteOrThrow(data, id);
 	checkFolder(data, folder);
 	if (note.folder === folder) return data;
-	return replaceNote(data, { ...note, folder, edited: stamp(note, now) });
+	return replaceNote(data, { ...note, folder, position: null, edited: stamp(note, now) });
 }
 
 /**
@@ -160,7 +160,7 @@ export function addFolder(data: CartulaData, parent: Id | null, name: string, no
 	checkFolder(data, parent);
 	checkName(name);
 	const id = newId(ids(data));
-	return { data: { ...data, folders: inserted(data.folders, { id, name, parent, edited: now }) }, id };
+	return { data: { ...data, folders: inserted(data.folders, { id, name, parent, position: null, edited: now }) }, id };
 }
 
 export function renameFolder(data: CartulaData, id: Id, name: string, now: UtcSeconds): CartulaData {
@@ -186,7 +186,7 @@ export function moveFolder(data: CartulaData, id: Id, parent: Id | null, now: Ut
 	checkFolder(data, parent);
 	if (folder.parent === parent) return data;
 	if (parent !== null && isInside(data, parent, id)) throw new EditError('A folder can’t be moved into itself.');
-	return replaceFolder(data, { ...folder, parent, edited: stamp(folder, now) });
+	return replaceFolder(data, { ...folder, parent, position: null, edited: stamp(folder, now) });
 }
 
 /** The folder and everything in it */

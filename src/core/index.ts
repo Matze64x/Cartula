@@ -8,3 +8,4 @@ export * from './model';
 export * from './sync';
 export * from './text-merge';
 export * from './time';
+export * from './order';

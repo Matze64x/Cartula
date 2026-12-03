@@ -14,6 +14,8 @@ export interface Folder {
 	readonly name: string;
 	/** null: at the top */
 	readonly parent: Id | null;
+	/** Its place in its folder's custom order (null: none yet; see `sortedContents`) */
+	readonly position: number | null;
 	readonly edited: UtcSeconds;
 }
 
@@ -21,12 +23,14 @@ export interface Note {
 	readonly id: Id;
 	/** null: at the top */
 	readonly folder: Id | null;
+	/** Its place in its folder's custom order (null: none yet; see `sortedContents`) */
+	readonly position: number | null;
 	/** The file name without `.md` (see `isName`), or null: named after its first line (`noteTitle`) */
 	readonly name: string | null;
 	/** Markdown, as typed (line ends `\n`) */
 	readonly text: string;
 	readonly created: UtcSeconds;
-	/** The last change of anything of the note (never goes back, see `stamp` in edit.ts) */
+	/** The last change of the note's text, name or folder (never goes back, see `stamp` in edit.ts; not its position) */
 	readonly edited: UtcSeconds;
 }
 

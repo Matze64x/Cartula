@@ -4,12 +4,12 @@
  *
  * ```json
  * {
- * 	"version": 1,
+ * 	"version": 2,
  * 	"folders": [
- * 		{"id": "12", "name": "Work", "parent": null, "edited": "2026-12-02T10:00:00Z"}
+ * 		{"id": "12", "name": "Work", "parent": null, "position": null, "edited": "2026-12-02T10:00:00Z"}
  * 	],
  * 	"notes": [
- * 		{"id": "34", "folder": "12", "name": null, "created": "…", "edited": "…", "text": "# Ideas\n…"}
+ * 		{"id": "34", "folder": "12", "position": 1, "name": null, "created": "…", "edited": "…", "text": "# Ideas\n…"}
  * 	]
  * }
  * ```
@@ -18,7 +18,9 @@ import { compareIds, parseId, type Id } from './ids';
 import { isName, isStorableText, type CartulaData, type Folder, type Note } from './model';
 import { formatTimestamp, MAX_YEAR, MIN_YEAR, parseTimestamp, type UtcSeconds } from './time';
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
+/** Older versions that are still read (1: no positions; read as null) */
+const READABLE_VERSIONS: readonly number[] = [1, FORMAT_VERSION];
 
 export interface Issue {
 	/** Location in the file, e.g. `notes[3].name` */
@@ -30,8 +32,8 @@ export type ParseResult =
 	| { readonly ok: true; readonly data: CartulaData; readonly warnings: readonly Issue[] }
 	| { readonly ok: false; readonly errors: readonly Issue[]; readonly warnings: readonly Issue[] };
 
-const FOLDER_KEYS = ['id', 'name', 'parent', 'edited'];
-const NOTE_KEYS = ['id', 'folder', 'name', 'created', 'edited', 'text'];
+const FOLDER_KEYS = ['id', 'name', 'parent', 'position', 'edited'];
+const NOTE_KEYS = ['id', 'folder', 'position', 'name', 'created', 'edited', 'text'];
 const TIMESTAMP_FORMAT = `timestamp (expected YYYY-MM-DDTHH:MM:SSZ, years ${MIN_YEAR}–${MAX_YEAR})`;
 const NAME_RULES = 'Must be a file name: not empty, no white space at the ends, none of / \\ : * ? " < > |, not ending with a dot';
 
@@ -95,6 +97,19 @@ class Parser {
 		return text;
 	}
 
+	/** A position (a finite number) or null; version 1 had none */
+	position(object: JsonObject, path: string): number | null | undefined {
+		if (this.v1) return null;
+		const value = object['position'];
+		if (value === null) return null;
+		if (typeof value === 'number' && Number.isFinite(value)) return value;
+		this.error(join(path, 'position'), value === undefined ? 'Missing' : 'Must be a number or null');
+		return undefined;
+	}
+
+	/** The file is version 1 (no positions) */
+	v1 = false;
+
 	timestamp(object: JsonObject, key: string, path: string): UtcSeconds | null {
 		const text = this.string(object, key, path);
 		if (text === null) return null;
@@ -107,9 +122,10 @@ class Parser {
 		const id = this.id(o, 'id', path);
 		const name = this.name(o, 'name', path);
 		const parent = this.optionalId(o, 'parent', path);
+		const position = this.position(o, path);
 		const edited = this.timestamp(o, 'edited', path);
-		if (id === null || name === null || parent === undefined || edited === null) return null;
-		return { id, name, parent, edited };
+		if (id === null || name === null || parent === undefined || position === undefined || edited === null) return null;
+		return { id, name, parent, position, edited };
 	}
 
 	note(value: unknown, path: string): Note | null {
@@ -117,14 +133,15 @@ class Parser {
 		if (!o) return null;
 		const id = this.id(o, 'id', path);
 		const folder = this.optionalId(o, 'folder', path);
+		const position = this.position(o, path);
 		const name = o['name'] === null ? null : this.name(o, 'name', path);
 		const created = this.timestamp(o, 'created', path);
 		const edited = this.timestamp(o, 'edited', path);
 		const text = this.string(o, 'text', path);
-		if (id === null || folder === undefined || (name === null && o['name'] !== null) || created === null || edited === null || text === null) return null;
+		if (id === null || folder === undefined || position === undefined || (name === null && o['name'] !== null) || created === null || edited === null || text === null) return null;
 		if (text.includes('\r')) return this.error(join(path, 'text'), 'Line ends must be \\n');
 		if (edited < created) return this.error(join(path, 'edited'), 'Must not be before `created`');
-		return { id, folder, name, created, edited, text };
+		return { id, folder, position, name, created, edited, text };
 	}
 }
 
@@ -144,7 +161,7 @@ export function parseCartula(content: string): ParseResult {
 	const o = p.object(root, '', ['version', 'folders', 'notes']);
 	if (!o) return failed();
 	const version = o['version'];
-	if (version !== FORMAT_VERSION) {
+	if (typeof version !== 'number' || !READABLE_VERSIONS.includes(version)) {
 		p.error(
 			'version',
 			typeof version === 'number' && Number.isInteger(version) && version > FORMAT_VERSION
@@ -153,6 +170,7 @@ export function parseCartula(content: string): ParseResult {
 		);
 		return failed();
 	}
+	p.v1 = version === 1;
 	const folderValues = p.array(o, 'folders', '') ?? [];
 	const noteValues = p.array(o, 'notes', '') ?? [];
 	const folders = folderValues.map((v, i) => p.folder(v, `folders[${i}]`));
@@ -211,7 +229,7 @@ const noteLines = new WeakMap<Note, string>();
 
 function folderToJson(f: Folder): string {
 	let text = folderLines.get(f);
-	if (text === undefined) folderLines.set(f, (text = line({ id: f.id, name: f.name, parent: f.parent, edited: formatTimestamp(f.edited) })));
+	if (text === undefined) folderLines.set(f, (text = line({ id: f.id, name: f.name, parent: f.parent, position: f.position, edited: formatTimestamp(f.edited) })));
 	return text;
 }
 
@@ -219,7 +237,7 @@ function folderToJson(f: Folder): string {
 export function noteToJson(n: Note): string {
 	let text = noteLines.get(n);
 	if (text === undefined) {
-		text = line({ id: n.id, folder: n.folder, name: n.name, created: formatTimestamp(n.created), edited: formatTimestamp(n.edited), text: n.text });
+		text = line({ id: n.id, folder: n.folder, position: n.position, name: n.name, created: formatTimestamp(n.created), edited: formatTimestamp(n.edited), text: n.text });
 		noteLines.set(n, text);
 	}
 	return text;
