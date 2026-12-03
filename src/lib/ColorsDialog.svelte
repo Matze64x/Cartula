@@ -63,7 +63,7 @@
 		<span class="spacer"></span>
 		<button type="button" class="primary" onclick={onclose}>Done</button>
 	</div>
-	<p class="muted">On this device. The defaults are the neovim colors.</p>
+	<p class="muted">On this device only. The defaults are the neovim colors.</p>
 </Modal>
 
 <style>

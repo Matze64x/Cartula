@@ -4,7 +4,7 @@
 	(`onaction`). The search field finds notes in all folders by their title and text.
 -->
 <script lang="ts">
-	import { SelectableList, touchFirst } from 'keel/ui';
+	import { EmptyState, SelectableList, touchFirst } from 'keel/ui';
 	import { folderPath, listRows, noteTitle, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
 	import { formatWhen, snippet } from './display';
 	import Breadcrumb from './Breadcrumb.svelte';
@@ -17,6 +17,7 @@
 		active,
 		onopenfolder,
 		onopennote,
+		onnewnote,
 		onaction,
 		ontoggle,
 	}: {
@@ -29,6 +30,8 @@
 		active: boolean;
 		onopenfolder: (id: Id | null) => void;
 		onopennote: (id: Id) => void;
+		/** The empty list's button: a new note in the shown folder */
+		onnewnote: () => void;
 		/** A row's menu (rename, move, delete) */
 		onaction: (ref: EntryRef) => void;
 		/** Tree: a folder's row was tapped (open or close it) */
@@ -181,7 +184,8 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<p class="empty">{query.trim() ? 'No note has this.' : folder === null ? 'No notes yet. Tap + to write one.' : 'This folder is empty.'}</p>
+		{#if query.trim()}<p class="empty">No note has this.</p>
+		{:else}<EmptyState text={folder === null ? 'No notes yet.' : 'This folder is empty.'} action="New note" onaction={onnewnote} />{/if}
 	{/snippet}
 </SelectableList>
 

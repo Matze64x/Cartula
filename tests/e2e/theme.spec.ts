@@ -1,6 +1,6 @@
-/** Dark or light theme, and the editor's colors per theme (Settings, per device). */
+/** Automatic, light or dark theme (keel/ui followTheme), and the editor's colors per theme (Settings, per device). */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, openSettings, waitForApp } from './app';
+import { editor, openSettings, waitForApp, addNote } from './app';
 
 const headingColor = (page: Page) => expect.poll(() => editor(page).getByText('# Title', { exact: true }).evaluate((el) => getComputedStyle(el).color));
 
@@ -9,34 +9,69 @@ test.beforeEach(async ({ page }) => {
 	await waitForApp(page);
 });
 
-test('light, dark or automatic; the editor takes the theme’s colors; kept after a reload', async ({ page }) => {
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+const theme = (page: Page) => page.locator('html');
+const storedTheme = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('cartula-settings-v1') ?? '{}') as { theme?: string }).theme);
+
+test('Automatic by default: follows the system’s light or dark mode (the browser bar too); nothing stored', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', /^#000(000)?$/);
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radio', { name: 'Automatic' })).toBeChecked();
+	// another setting changed: the theme still isn't stored (so it isn't a choice)
+	await settings.getByRole('button', { name: 'Close' }).click();
+	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Name' }).click();
+	expect(await storedTheme(page)).toBeUndefined();
+});
+
+test('Light or Dark overrides the system; the editor takes the theme’s colors; kept after a reload', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
 	const settings = await openSettings(page);
 	await settings.getByRole('radio', { name: 'Light' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
+	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f4f5f7');
 	await settings.getByRole('button', { name: 'Close' }).click();
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await page.keyboard.insertText('# Title');
 	await headingColor(page).toBe('rgb(0, 173, 0)');
-	expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(255, 255, 255)');
 
 	await page.reload();
 	await waitForApp(page);
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
 
-	await page.emulateMedia({ colorScheme: 'dark' });
-	const again = await openSettings(page);
-	await again.getByRole('radio', { name: 'Automatic' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 	await page.emulateMedia({ colorScheme: 'light' });
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	const again = await openSettings(page);
+	await again.getByRole('radio', { name: 'Dark' }).click();
+	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+	await page.reload();
+	await waitForApp(page);
+	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+
+	const third = await openSettings(page);
+	await third.getByRole('radio', { name: 'Automatic' }).click();
+	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+});
+
+test('Dark stored before Automatic was the default stays Dark', async ({ page }) => {
+	await page.evaluate(() => localStorage.setItem('cartula-settings-v1', JSON.stringify({ updates: 'auto', theme: 'dark', view: 'folders' })));
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.reload();
+	await waitForApp(page);
+	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+	await expect((await openSettings(page)).getByRole('radio', { name: 'Dark' })).toBeChecked();
 });
 
 test('a color changed for one theme stays that theme’s; reset brings back the default', async ({ page }) => {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await page.keyboard.insertText('# Title');
 	await page.getByRole('button', { name: 'Back' }).click();
 	const settings = await openSettings(page);
+	await settings.getByRole('radio', { name: 'Dark' }).click();
 	await settings.getByRole('button', { name: 'Editor colors…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Editor colors' });
 	await expect(dialog.getByRole('radio', { name: 'Dark' })).toBeChecked();

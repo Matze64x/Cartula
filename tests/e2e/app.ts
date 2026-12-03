@@ -1,9 +1,12 @@
 /** Helpers shared by the end-to-end tests. */
 import { expect, type Locator, type Page } from '@playwright/test';
 
+/** The floating + (the empty list has a "New note" button too) */
+export const addNote = (page: Page) => page.locator('.adds').getByRole('button', { name: 'New note' });
+
 /** Waits until the data is loaded: only then do shortcuts and the file actions work */
 export async function waitForApp(page: Page) {
-	await expect(page.getByRole('button', { name: 'New note' })).toBeVisible();
+	await expect(addNote(page)).toBeVisible();
 }
 
 /** Only what's the dialog's own: Keel's notices move into the topmost open dialog */
@@ -39,7 +42,7 @@ export function stored(page: Page) {
 
 /** Writes a new note (+, type, back) and waits until it's saved */
 export async function writeNote(page: Page, text: string) {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.insertText(text);
 	await expect.poll(async () => (await stored(page)).notes.some((n) => n.text === text)).toBe(true);

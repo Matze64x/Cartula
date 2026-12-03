@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync, tick } from 'svelte';
-	import { displayKeys, errorMessage, Modal, NoticeMessage, Notices, notices, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
@@ -17,8 +17,8 @@
 	import { makeSync, SYNC_NAMES } from './lib/sync';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
-	import { applyTheme, colorsFor, effectiveTheme } from './lib/theme';
-	import { addFolder, ARRANGED, contentsOf, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+	import { applyColors, colorsFor, shownTheme } from './lib/theme';
+	import { addFolder, ARRANGED, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
@@ -61,17 +61,10 @@
 		if (e) return workspace.holdPending(() => e.flush());
 	});
 
-	// the theme (dark, light, or the system's) and the editor's colors, as chosen in Settings
-	let systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
+	// the editor's colors, as changed in Settings (a change of theme: main.ts's followTheme)
 	$effect(() => {
-		const query = matchMedia('(prefers-color-scheme: dark)');
-		const changed = () => (systemDark = query.matches);
-		query.addEventListener('change', changed);
-		return () => query.removeEventListener('change', changed);
-	});
-	$effect(() => {
-		const theme = effectiveTheme(settings.theme, systemDark);
-		applyTheme(theme, colorsFor(theme, settings.colors));
+		const colors = settings.colors;
+		applyColors(colorsFor(shownTheme(), colors));
 	});
 
 	/** "New version available" was closed (until the next start) */
@@ -154,7 +147,6 @@
 		| { kind: 'rename-note'; id: Id }
 		| { kind: 'move-note'; id: Id }
 		| { kind: 'move-folder'; id: Id }
-		| { kind: 'delete-folder'; id: Id }
 		| { kind: 'move-picked' }
 		| null;
 	let ask = $state<Ask>(null);
@@ -232,11 +224,9 @@
 		});
 	}
 
-	function askDeleteFolder(id: Id) {
+	function deleteFolderNow(id: Id) {
 		menu = null;
-		const { folders, notes } = contentsOf(data, id);
-		if (folders.length + notes.length === 0) removeFolder(id);
-		else ask = { kind: 'delete-folder', id };
+		removeFolder(id);
 	}
 
 	/** A row menu's entry (null: deleted meanwhile) */
@@ -251,7 +241,7 @@
 
 	function rowAction(ref: EntryRef, action: 'rename' | 'move' | 'delete') {
 		menu = null;
-		if (action === 'delete') return ref.kind === 'folder' ? askDeleteFolder(ref.id) : void removeNote(ref.id);
+		if (action === 'delete') return ref.kind === 'folder' ? deleteFolderNow(ref.id) : void removeNote(ref.id);
 		ask = { kind: `${action}-${ref.kind}`, id: ref.id } as Ask;
 	}
 
@@ -418,42 +408,28 @@
 		]),
 	);
 
-	const title = $derived(editing ? (editor?.title() ?? '') : 'Cartula');
 	const openNoteId = $derived(editing ? editor?.openId() : null);
 </script>
 
 <!-- iOS grays out files for a strict filter on some versions, so text files are allowed too -->
 <input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
 
-<header>
-	{#if editing}
-		<button class="icon back" aria-label="Back" title="Esc" onclick={back}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z" /></svg>
-		</button>
+{#snippet more()}
+	<button class="icon" aria-label={editing ? 'Note actions' : 'Folder actions'} disabled={busy} onclick={() => (menu = editing ? 'note' : 'folder')}>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
+	</button>
+{/snippet}
+{#snippet notebar()}
+	<PageBar title={editor?.title() ?? ''} onback={back}>{@render more()}</PageBar>
+{/snippet}
+{#snippet tools()}
+	{#if organizing && !editing}
+		<button class="primary done" onclick={() => organize(false)}>Done</button>
+	{:else if !editing}
+		<SyncSwitch {sync} /><button class="edit" disabled={busy} onclick={() => organize(true)}>Edit</button>{@render more()}
 	{/if}
-	<h1 class:top={!editing}>{title}</h1>
-	<div class="tools">
-		{#if organizing && !editing}
-			<button class="primary done" onclick={() => organize(false)}>Done</button>
-		{:else}
-		{#if !editing}<SyncSwitch {sync} /><button class="edit" disabled={busy} onclick={() => organize(true)}>Edit</button>{/if}
-		<button class="icon" aria-label={editing ? 'Note actions' : 'Folder actions'} disabled={busy} onclick={() => (menu = editing ? 'note' : 'folder')}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
-		</button>
-		{#if !editing}
-			{#if !touchFirst}<button class="icon help" aria-label="Keyboard shortcuts" title="?" onclick={() => (shortcuts.helpOpen = true)}>?</button>{/if}
-			<button class="icon" aria-label="Settings" title={displayKeys('Mod+,')} onclick={() => (settingsOpen = true)}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"
-					><path
-						fill="currentColor"
-						d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.48 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"
-					/></svg
-				>
-			</button>
-		{/if}
-		{/if}
-	</div>
-</header>
+{/snippet}
+<AppHeader title={editing ? notebar : 'Cartula'} {tools} onhelp={() => (shortcuts.helpOpen = true)} onsettings={() => (settingsOpen = true)} settingsKeys="Mod+," />
 
 <main>
 	{#if loadError}
@@ -474,6 +450,7 @@
 				active={!editing}
 				onopenfolder={openFolder}
 				onopennote={openNote}
+				onnewnote={() => newNote()}
 				onaction={(ref) => (menu = { kind: 'entry', ref })}
 				expanded={expandedSet}
 				ontoggle={(id) => settings.toggleExpanded(id)}
@@ -565,7 +542,7 @@
 				]}
 				bind:value={() => settings.view, (v: 'folders' | 'tree') => (settings.view = v)}
 			/>
-			<p class="muted hint">For all folders, on this device.{settings.sorting.by === 'custom' ? ' Change the order with ↑ ↓ in Edit mode.' : ''}</p>
+			<p class="muted hint">For all folders. On this device only.{settings.sorting.by === 'custom' ? ' Change the order with ↑ ↓ in Edit mode.' : ''}</p>
 		</div>
 		{#if currentFolder}
 			{@const id = currentFolder.id}
@@ -584,7 +561,7 @@
 						ask = { kind: 'move-folder', id };
 					}}>Move folder to…</button
 				>
-				<button type="button" class="danger" onclick={() => askDeleteFolder(id)}>Delete folder</button>
+				<button type="button" class="danger" onclick={() => deleteFolderNow(id)}>Delete folder</button>
 			</div>
 		{/if}
 	</Modal>
@@ -673,16 +650,6 @@
 		onmove={moveTo}
 		onclose={() => (ask = null)}
 	/>
-{:else if ask?.kind === 'delete-folder'}
-	{@const id = ask.id}
-	{@const f = findFolder(data, id)}
-	<Modal title="Delete folder?" compact onclose={() => (ask = null)}>
-		<p>“{f?.name}” and everything in it will be deleted. You can undo it right afterwards.</p>
-		<div class="buttons">
-			<button type="button" onclick={() => (ask = null)}>Cancel</button>
-			<button type="button" class="primary danger" onclick={() => removeFolder(id)}>Delete</button>
-		</div>
-	</Modal>
 {/if}
 
 {#if shortcuts.helpOpen}
@@ -729,70 +696,26 @@
 {/if}
 
 <style>
-	header {
-		position: sticky;
-		top: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
-		background: var(--bg);
-		border-bottom: 1px solid var(--border);
-		z-index: 1;
-	}
-	h1 {
-		flex: 1;
-		min-width: 0;
-		margin: 0;
-		font-size: 1.1rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	h1.top {
-		padding-left: 0.25rem;
-	}
-	.tools {
-		display: flex;
-		gap: 0.4rem;
-		align-items: center;
-	}
+	/* ⋯ like the header's own icon buttons (AppHeader's gear) */
 	.icon {
+		display: grid;
+		place-items: center;
 		min-width: var(--tap);
 		min-height: var(--tap);
 		padding: 0;
-		display: grid;
-		place-items: center;
-		border: 1px solid var(--control-border);
-		border-radius: 0.5rem;
-		background: none;
 		color: var(--muted);
-	}
-	.icon.back {
-		border: none;
-		color: var(--text);
 	}
 	@media (hover: hover) {
 		.icon:hover {
-			border-color: var(--accent);
 			color: var(--text);
 		}
 	}
-	@media (max-width: 40rem) {
-		.icon.help {
-			display: none;
-		}
-	}
 	.icon svg {
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-	.icon.back svg {
-		width: 1.6rem;
-		height: 1.6rem;
+		width: 1.15rem;
+		height: 1.15rem;
 	}
 	main {
-		max-width: 50rem;
+		max-width: 44rem;
 		margin: 0 auto;
 		padding: 0 env(safe-area-inset-right) max(5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 	}
@@ -886,19 +809,6 @@
 	.menu button {
 		min-height: var(--tap);
 		text-align: left;
-	}
-	.danger {
-		color: var(--negative);
-	}
-	.primary.danger {
-		background: var(--negative);
-		border-color: var(--negative);
-		color: var(--accent-text);
-	}
-	.buttons {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
 	}
 	.notice {
 		margin: 0.75rem;

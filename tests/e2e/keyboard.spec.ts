@@ -1,6 +1,6 @@
 /** The bar of keys on top of the touch keyboard (touch screens only: the iPhone project). */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, openSettings, stored, waitForApp } from './app';
+import { editor, openSettings, stored, waitForApp, addNote } from './app';
 
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Keys' });
 const key = (page: Page, label: string) => bar(page).getByRole('button', { name: label, exact: true });
@@ -34,7 +34,7 @@ test.describe('on a touch screen', () => {
 
 	test('shows while a note has the cursor; keys type into it and keep the cursor there', async ({ page }) => {
 		await expect(bar(page)).toBeHidden();
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await expect(editor(page)).toBeFocused();
 		await expect(bar(page)).toBeVisible();
 		await press(page, '#');
@@ -46,7 +46,7 @@ test.describe('on a touch screen', () => {
 	});
 
 	test('a long press offers more keys: slide to one and let go', async ({ page }) => {
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await press(page, '-', { holdMs: 500, slideTo: '- [ ]' });
 		await page.keyboard.type('task');
 		await press(page, '(', { holdMs: 500, slideTo: '}' });
@@ -55,7 +55,7 @@ test.describe('on a touch screen', () => {
 	});
 
 	test('tab indents the line, its long press outdents it', async ({ page }) => {
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await page.keyboard.type('- item');
 		await press(page, '⇥');
 		await expect.poll(async () => (await stored(page)).notes[0]?.text).toMatch(/^\s+- item$/);
@@ -64,7 +64,7 @@ test.describe('on a touch screen', () => {
 	});
 
 	test('← and → move the cursor a step; held, they repeat', async ({ page }) => {
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await page.keyboard.type('abc');
 		await press(page, 'Left');
 		await press(page, 'Left');
@@ -81,7 +81,7 @@ test.describe('on a touch screen', () => {
 		await page.evaluate(() => localStorage.setItem('cartula-settings-v1', JSON.stringify({ keySlots: ['#', '{cursor}'] })));
 		await page.reload();
 		await waitForApp(page);
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await page.keyboard.insertText('line one\nline two\nline three');
 		const lineHeight = await editor(page).locator('.cm-line').first().evaluate((el) => el.getBoundingClientRect().height);
 		const cursorKey = key(page, 'Cursor');
@@ -101,7 +101,7 @@ test.describe('on a touch screen', () => {
 	});
 
 	test('"Hide keyboard" takes the cursor out of the note, and the bar goes', async ({ page }) => {
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await page.keyboard.type('x');
 		await key(page, 'Hide keyboard').dispatchEvent('pointerup', { pointerType: 'touch' });
 		await expect(editor(page)).not.toBeFocused();
@@ -132,7 +132,7 @@ test.describe('Settings → Keyboard keys (touch screens)', () => {
 
 		await page.reload();
 		await waitForApp(page);
-		await page.getByRole('button', { name: 'New note' }).click();
+		await addNote(page).click();
 		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '*', '←', '- [ ]', '→', '']);
 		await press(page, '§', { holdMs: 500, slideTo: '€' });
 		await press(page, '- [ ]');
@@ -150,7 +150,7 @@ test('no key bar where there is a keyboard of its own (not a touch screen)', asy
 	test.skip(hasTouch, 'desktop only');
 	await page.goto('/');
 	await waitForApp(page);
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await page.keyboard.type('x');
 	await expect(bar(page)).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 /** Writing, reading and organizing notes. */
 import { expect, test } from '@playwright/test';
-import { editor, list, newFolder, row, stored, waitForApp, writeNote } from './app';
+import { editor, list, newFolder, row, stored, waitForApp, writeNote, addNote } from './app';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
@@ -8,10 +8,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('+ opens an empty note with the cursor in it; what is typed is saved and named after its first line', async ({ page }) => {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.type('# Groceries\nmilk');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Groceries');
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText('Groceries');
 	await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['# Groceries\nmilk']);
 
 	await page.getByRole('button', { name: 'Back' }).click();
@@ -24,7 +24,7 @@ test('+ opens an empty note with the cursor in it; what is typed is saved and na
 });
 
 test('a new note left empty is not created', async ({ page }) => {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(list(page)).toBeVisible();
@@ -33,7 +33,7 @@ test('a new note left empty is not created', async ({ page }) => {
 });
 
 test('typing right after leaving is saved (when leaving, not only after the pause)', async ({ page }) => {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await page.keyboard.type('Quick');
 	await page.keyboard.press('Escape');
 	await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['Quick']);
@@ -82,7 +82,7 @@ test('rename, move and delete a note (with undo)', async ({ page }) => {
 	await rename.getByLabel('Name').fill('Thoughts: 2026/12');
 	await expect(rename).toContainText('Saved as “Thoughts. 2026-12”');
 	await rename.getByRole('button', { name: 'Rename' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thoughts. 2026-12');
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText('Thoughts. 2026-12');
 
 	await page.getByRole('button', { name: 'Note actions' }).click();
 	await page.getByRole('button', { name: 'Move to…' }).click();
@@ -101,12 +101,11 @@ test('rename, move and delete a note (with undo)', async ({ page }) => {
 	await expect.poll(async () => (await stored(page)).notes.map((n) => n.name)).toEqual(['Thoughts. 2026-12']);
 });
 
-test('deleting a folder with notes asks first, and can be undone', async ({ page }) => {
+test('deleting a folder with notes: at once, and can be undone', async ({ page }) => {
 	await newFolder(page, 'Old');
 	await writeNote(page, 'Old note');
 	await page.getByRole('button', { name: 'Folder actions' }).click();
 	await page.getByRole('button', { name: 'Delete folder' }).click();
-	await page.getByRole('dialog', { name: 'Delete folder?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
 	expect(await stored(page)).toEqual({ folders: [], notes: [] });
 	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
@@ -114,7 +113,8 @@ test('deleting a folder with notes asks first, and can be undone', async ({ page
 });
 
 test('Markdown is styled in place, after the neovim colors', async ({ page }) => {
-	await page.getByRole('button', { name: 'New note' }).click();
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await addNote(page).click();
 	await page.keyboard.insertText('# One\n## Two\n- [ ] open\n- [x] done\n*it* **bold** `code`');
 	// (the highlighting comes a moment after the text: wait for it)
 	const color = (text: string) => expect.poll(() => editor(page).getByText(text, { exact: true }).first().evaluate((el) => getComputedStyle(el).color));

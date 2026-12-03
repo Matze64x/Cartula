@@ -60,7 +60,6 @@ test('a row’s ⋯: rename, move and delete (with Undo) right from the list', a
 
 	await row(page, 'Target').getByRole('button', { name: 'Actions for Target' }).click();
 	await page.getByRole('dialog', { name: 'Target' }).getByRole('button', { name: 'Delete folder' }).click();
-	await page.getByRole('dialog', { name: 'Delete folder?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(rows(page)).toHaveCount(0);
 	// (still at the top)
 	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
@@ -133,12 +132,14 @@ test.describe('Edit mode', () => {
 		await expect(page.getByText('↑ ↓ change it and sort the list this way')).toHaveCount(0);
 
 		// a note goes into an open folder (and on, out of it again)
-		const note = [x, y, z].find((n) => n !== 'Box')!;
 		await page.getByRole('button', { name: 'Done' }).click();
 		await page.getByRole('button', { name: 'Edit' }).click();
 		await page.getByRole('button', { name: 'Open Box' }).click();
+		// (a note right next to the folder: one step takes it in)
 		const order = await editNames(page);
-		const [from, box] = [order.indexOf(note), order.indexOf('Box')];
+		const box = order.indexOf('Box');
+		const note = order[box + 1] ?? order[box - 1]!;
+		const from = order.indexOf(note);
 		await page.getByRole('button', { name: `Move ${note} ${from > box ? 'up' : 'down'}` }).click();
 		await expect.poll(async () => (await stored(page)).notes.find((n) => n.text === note)?.folder).toBe((await stored(page)).folders[0]!.id);
 		await expect(page.locator('li.row').filter({ has: page.getByText(note, { exact: true }) })).toHaveAttribute('style', /--depth: 1/);

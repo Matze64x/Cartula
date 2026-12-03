@@ -6,7 +6,7 @@
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:window|destroy).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote } from './app';
+import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote, addNote } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -286,7 +286,7 @@ test('a backup is no export: importing the exported file later keeps the changes
 test('closing right after typing (before the note is saved) backs it up', async ({ page }) => {
 	await importFile(page);
 	await chooseBackup(page);
-	await page.getByRole('button', { name: 'New note' }).click();
+	await addNote(page).click();
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.insertText('Saved while closing');
 	await page.evaluate(() => (window as unknown as { fake: Fake }).fake.fire('tauri://close-requested'));

@@ -1,11 +1,11 @@
 /**
- * The app's theme (dark or light, per device) and the editor's Markdown colors: the user's neovim
- * colors (onedark "darker" and its light mirror, user 2026-12-03), each changeable per theme
- * (Settings → Editor colors). The editor reads them as CSS variables (`--md-<role>`), so changing
- * one restyles the open note at once.
+ * The editor's Markdown colors: the user's neovim colors (onedark "darker" and its light mirror, user
+ * 2026-12-03), each changeable per theme (Settings → Editor colors). The editor reads them as CSS
+ * variables (`--md-<role>`), so changing one restyles the open note at once. The theme itself (light
+ * or dark, per device) is keel/ui's `followTheme` (main.ts).
  */
-export type ThemeChoice = 'auto' | 'dark' | 'light';
-export type Theme = 'dark' | 'light';
+/** keel/ui's `Theme` (not imported: this file is also type-checked without Svelte, for the tests) */
+export type Theme = 'light' | 'dark';
 
 export const ROLES = [
 	{ id: 'h1', label: 'Heading 1' },
@@ -83,15 +83,11 @@ export function colorsFor(theme: Theme, overrides: ColorOverrides): Colors {
 	return { ...DEFAULT_COLORS[theme], ...overrides[theme] };
 }
 
-/** The theme in effect: the choice, or the system's for "auto" */
-export function effectiveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
-	return choice === 'auto' ? (systemDark ? 'dark' : 'light') : choice;
-}
+/** The theme in effect on the page (keel/ui `followTheme` sets it) */
+export const shownTheme = (): Theme => (document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light');
 
-/** Sets the theme on the page: `data-theme` (app.css), the editor's color variables, the browser's bar color */
-export function applyTheme(theme: Theme, colors: Colors): void {
+/** Sets the editor's color variables */
+export function applyColors(colors: Colors): void {
 	const root = document.documentElement;
-	root.dataset['theme'] = theme;
 	for (const r of ROLES) root.style.setProperty(`--md-${r.id}`, colors[r.id]);
-	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#ffffff');
 }

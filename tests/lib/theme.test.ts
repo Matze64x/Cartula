@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { colorsFor, DEFAULT_COLORS, effectiveTheme, readOverrides, ROLES } from '../../src/lib/theme';
+import { colorsFor, DEFAULT_COLORS, readOverrides, ROLES } from '../../src/lib/theme';
 
 test('every role has a default in both themes', () => {
 	for (const theme of ['dark', 'light'] as const) for (const r of ROLES) expect(DEFAULT_COLORS[theme][r.id]).toMatch(/^#[0-9a-f]{6}$/);
@@ -12,10 +12,4 @@ test('stored overrides: only known roles and real colors are kept; the rest are 
 	expect(colorsFor('dark', o).h2).toBe(DEFAULT_COLORS.dark.h2);
 	expect(colorsFor('light', o).h1).toBe(DEFAULT_COLORS.light.h1);
 	expect(readOverrides(undefined)).toEqual({ dark: {}, light: {} });
-});
-
-test('automatic follows the system', () => {
-	expect(effectiveTheme('auto', true)).toBe('dark');
-	expect(effectiveTheme('auto', false)).toBe('light');
-	expect(effectiveTheme('light', true)).toBe('light');
 });

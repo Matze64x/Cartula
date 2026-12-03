@@ -1,5 +1,6 @@
 import { DEFAULT_SORTING, type SortBy, type Sorting } from '../core';
-import { NO_OVERRIDES, readOverrides, type ColorOverrides, type ThemeChoice } from './theme';
+import { isThemeChoice, type ThemeChoice } from 'keel/ui';
+import { NO_OVERRIDES, readOverrides, type ColorOverrides } from './theme';
 
 /**
  * Per-device preferences (not part of the data). Kept in localStorage, which can be unavailable
@@ -27,7 +28,7 @@ interface Values {
 	colors: ColorOverrides;
 }
 
-const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING, view: 'folders', expanded: [], theme: 'dark', colors: NO_OVERRIDES };
+const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null, sorting: DEFAULT_SORTING, view: 'folders', expanded: [], theme: 'auto', colors: NO_OVERRIDES };
 const SORT_BY: readonly SortBy[] = ['edited', 'name', 'custom'];
 
 function load(): Values {
@@ -43,7 +44,7 @@ function load(): Values {
 			},
 			view: raw.view === 'tree' ? 'tree' : 'folders',
 			expanded: Array.isArray(raw.expanded) ? raw.expanded.filter((x): x is string => typeof x === 'string') : [],
-			theme: raw.theme === 'auto' || raw.theme === 'light' ? raw.theme : 'dark',
+			theme: isThemeChoice(raw.theme) ? raw.theme : DEFAULTS.theme,
 			colors: readOverrides(raw.colors),
 		};
 	} catch {
@@ -125,9 +126,10 @@ class Settings {
 	#set(changes: Partial<Values>) {
 		this.#values = { ...this.#values, ...changes };
 		try {
-			// (keeps what isn't a value here any more)
+			// only what changed: a default that was never chosen stays unstored (so a new default
+			// applies, e.g. the theme's: Automatic instead of Dark, Keel edb334e)
 			const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>;
-			localStorage.setItem(KEY, JSON.stringify({ ...stored, ...this.#values }));
+			localStorage.setItem(KEY, JSON.stringify({ ...stored, ...changes }));
 		} catch {
 			// not stored; still applies until the page is closed
 		}

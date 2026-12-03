@@ -3,10 +3,10 @@
 	the data file) and the devices it syncs with. Changes apply at once.
 -->
 <script lang="ts">
-	import { attempt, displayKeys, Modal, notices, Segmented, touchFirst } from 'keel/ui';
+	import { attempt, displayKeys, Modal, notices, Segmented, ThemeSetting, touchFirst, type ThemeChoice } from 'keel/ui';
 	import KeyboardDialog from './keyboard/KeyboardDialog.svelte';
 	import ColorsDialog from './ColorsDialog.svelte';
-	import { effectiveTheme, type ThemeChoice } from './theme';
+	import { shownTheme } from './theme';
 	import { log } from 'keel/log';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
@@ -64,30 +64,19 @@
 <Modal title="Settings" {onclose}>
 	<div class="settings">
 		<h3>Appearance</h3>
-		<div class="row">
-			<Segmented
-				label="Theme"
-				options={[
-					{ value: 'auto', label: 'Automatic' },
-					{ value: 'dark', label: 'Dark' },
-					{ value: 'light', label: 'Light' },
-				]}
-				bind:value={() => settings.theme, (v: ThemeChoice) => (settings.theme = v)}
-			/>
-		</div>
+		<ThemeSetting bind:value={() => settings.theme, (v: ThemeChoice) => (settings.theme = v)} />
 		<div class="row"><button type="button" onclick={() => (colorsOpen = true)}>Editor colors…</button></div>
-		<p class="muted file">On this device. Automatic follows the system's light or dark mode.</p>
 		<hr />
 		{#if touchFirst}
 			<h3>Keyboard</h3>
 			<div class="row"><button type="button" onclick={() => (keyboardOpen = true)}>Keyboard keys…</button></div>
-			<p class="muted file">The keys on top of the keyboard, on this device.</p>
+			<p class="muted file">The keys on top of the keyboard. On this device only.</p>
 			<hr />
 		{/if}
 		<Devices {sync} />
 		<hr />
 		<h3>Data</h3>
-		<div class="row">
+		<div class="button-row">
 			<button type="button" disabled={busy} title={displayKeys('Mod+o')} onclick={onimport}>Import</button>
 			<button type="button" disabled={busy} title={displayKeys('Mod+s')} onclick={onexport}>Export</button>
 			{#if workspace.canUndoImport}<button type="button" disabled={busy} onclick={onundoimport}>Undo import</button>{/if}
@@ -162,7 +151,7 @@
 </Modal>
 
 {#if colorsOpen}
-	<ColorsDialog theme={effectiveTheme(settings.theme, matchMedia('(prefers-color-scheme: dark)').matches)} onclose={() => (colorsOpen = false)} />
+	<ColorsDialog theme={shownTheme()} onclose={() => (colorsOpen = false)} />
 {/if}
 
 {#if keyboardOpen}
@@ -249,10 +238,5 @@
 	}
 	.ask {
 		margin: 0;
-	}
-	.primary.danger {
-		background: var(--negative);
-		border-color: var(--negative);
-		color: var(--accent-text);
 	}
 </style>
