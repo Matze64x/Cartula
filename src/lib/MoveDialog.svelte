@@ -16,20 +16,22 @@
 		what: string;
 		/** Where it is now */
 		current: Id | null;
-		/** The folder being moved (it and what's inside it aren't offered) */
-		moving?: Id | null;
+		/** The folder(s) being moved (they and what's inside them aren't offered) */
+		moving?: Id | readonly Id[] | null;
 		onmove: (folder: Id | null) => void;
 		onclose: () => void;
 	} = $props();
 
 	const byName = (a: Folder, b: Folder) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
+	const movingFolders = $derived(moving === null ? [] : typeof moving === 'string' ? [moving] : moving);
+
 	/** The folders as a tree, depth first */
 	const rows = $derived.by(() => {
 		const out: { folder: Folder; depth: number }[] = [];
 		const walk = (parent: Id | null, depth: number) => {
 			for (const f of data.folders.filter((x) => x.parent === parent).sort(byName)) {
-				if (moving !== null && isInside(data, f.id, moving)) continue;
+				if (movingFolders.some((m) => isInside(data, f.id, m))) continue;
 				out.push({ folder: f, depth });
 				walk(f.id, depth + 1);
 			}

@@ -4,6 +4,7 @@
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
+	import EditList, { type DropTarget } from './lib/EditList.svelte';
 	import NoteEditor from './lib/NoteEditor.svelte';
 	import KeyBar from './lib/keyboard/KeyBar.svelte';
 	import { slotsFrom } from './lib/keyboard/keys';
@@ -15,7 +16,7 @@
 	import { makeSync, SYNC_NAMES } from './lib/sync';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
-	import { addFolder, contentsOf, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+	import { addFolder, contentsOf, isInside, moveEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
@@ -132,6 +133,7 @@
 		| { kind: 'move-note'; id: Id }
 		| { kind: 'move-folder'; id: Id }
 		| { kind: 'delete-folder'; id: Id }
+		| { kind: 'move-picked' }
 		| null;
 	let ask = $state<Ask>(null);
 
@@ -228,6 +230,66 @@
 		ask = { kind: `${action}-${ref.kind}`, id: ref.id } as Ask;
 	}
 
+	// ------------------------------------------------------------------ Edit mode: select, move, delete, drag
+
+	/** The list is in Edit mode */
+	let organizing = $state(false);
+	/** The selected rows (EditList's `keyOf`) */
+	let picked = $state<ReadonlySet<string>>(new Set());
+	const pickedRefs = $derived(
+		[...picked]
+			.map((k): EntryRef => ({ kind: k.startsWith('f') ? 'folder' : 'note', id: k.slice(1) as Id }))
+			.filter((r) => (r.kind === 'folder' ? findFolder(data, r.id) : findNote(data, r.id))),
+	);
+
+	function organize(on: boolean) {
+		organizing = on;
+		picked = new Set();
+	}
+
+	// another folder shown: nothing selected there
+	$effect(() => {
+		void folder;
+		picked = new Set();
+	});
+
+	function dropped(ref: EntryRef, target: DropTarget) {
+		void run(async () => {
+			if ('into' in target) {
+				const into = target.into;
+				await workspace.edit('Move', (d, now) => (ref.kind === 'note' ? moveNote(d, ref.id, into, now) : moveFolder(d, ref.id, into, now)));
+			} else await workspace.edit('Change the order', (d) => moveEntry(d, ref, target.before, settings.sorting));
+			return null;
+		});
+	}
+
+	function movePicked(target: Id | null) {
+		ask = null;
+		const refs = pickedRefs;
+		void run(async () => {
+			await workspace.edit(`Move ${refs.length === 1 ? 'one' : refs.length} items`, (d, now) =>
+				refs.reduce((x, r) => {
+					if (r.kind === 'note') return findNote(x, r.id) ? moveNote(x, r.id, target, now) : x;
+					// (not into itself; a folder already moved with its parent stays inside it)
+					if (!findFolder(x, r.id) || (target !== null && isInside(x, target, r.id))) return x;
+					return moveFolder(x, r.id, target, now);
+				}, d),
+			);
+			picked = new Set();
+			return null;
+		});
+	}
+
+	function deletePicked() {
+		const refs = pickedRefs;
+		void run(async () => {
+			await workspace.edit(`Delete ${refs.length} items`, (d) => refs.reduce((x, r) => (r.kind === 'note' ? deleteNote(x, r.id) : deleteFolder(x, r.id)), d));
+			picked = new Set();
+			notices.info(`Deleted ${refs.length === 1 ? 'one item' : `${refs.length} items`}.`, true);
+			return null;
+		});
+	}
+
 	// ------------------------------------------------------------------ undo, files, shortcuts
 
 	function undo() {
@@ -316,7 +378,7 @@
 		shortcuts.add([
 			{ keys: ['?'], description: 'Show the keyboard shortcuts', group: 'General', inDialog: true, when: () => !shortcuts.helpOpen, run: () => (shortcuts.helpOpen = true) },
 			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing, run: newNote },
-			{ keys: ['Escape'], description: 'Back (out of a note, or up a folder)', group: 'General', inFields: true, when: () => editing || currentFolder !== undefined, run: back },
+			{ keys: ['Escape'], description: 'Back (out of a note, Edit mode, or up a folder)', group: 'General', inFields: true, when: () => editing || organizing || currentFolder !== undefined, run: () => (organizing && !editing ? organize(false) : back()) },
 			{ keys: ['/'], description: 'Search', group: 'General', when: () => !editing, run: () => document.querySelector<HTMLInputElement>('input[type=search]')?.focus() },
 			{ keys: ['Mod+z'], description: 'Undo the last change (in a note: the last typing)', group: 'General', when: () => !busy, run: undo },
 			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy, run: redo },
@@ -341,7 +403,10 @@
 	{/if}
 	<h1 class:top={!editing && !currentFolder}>{title}</h1>
 	<div class="tools">
-		{#if !editing}<SyncSwitch {sync} />{/if}
+		{#if organizing && !editing}
+			<button class="primary done" onclick={() => organize(false)}>Done</button>
+		{:else}
+		{#if !editing}<SyncSwitch {sync} /><button class="edit" disabled={busy} onclick={() => organize(true)}>Edit</button>{/if}
 		<button class="icon" aria-label={editing ? 'Note actions' : 'Folder actions'} disabled={busy} onclick={() => (menu = editing ? 'note' : 'folder')}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
 		</button>
@@ -356,6 +421,7 @@
 				>
 			</button>
 		{/if}
+		{/if}
 	</div>
 </header>
 
@@ -363,7 +429,12 @@
 	{#if loadError}
 		<p class="notice error" role="alert">Your notes can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear the data in Settings.' : ''}</p>
 	{:else if workspace.ready}
-		<div hidden={editing}>
+		{#if organizing}
+			<div hidden={editing}>
+				<EditList {data} {folder} sorting={settings.sorting} bind:selected={picked} ondrop={dropped} />
+			</div>
+		{/if}
+		<div hidden={editing || organizing}>
 			<FolderView
 				bind:this={folderView}
 				{data}
@@ -394,7 +465,13 @@
 	<KeyBar slots={slotsFrom(settings.keySlots)} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} oncursor={(phase, dx, dy) => editor?.cursorDrag(phase, dx, dy)} onhide={() => editor?.hideKeyboard()} />
 {/if}
 
-{#if !editing && workspace.ready && !loadError}
+{#if organizing && !editing}
+	<div class="picked-bar">
+		<span class="count">{pickedRefs.length === 0 ? 'Select, or drag by ≡' : `${pickedRefs.length} selected`}</span>
+		<button disabled={pickedRefs.length === 0} onclick={() => (ask = { kind: 'move-picked' })}>Move to…</button>
+		<button class="danger" disabled={pickedRefs.length === 0} onclick={deletePicked}>Delete</button>
+	</div>
+{:else if !editing && workspace.ready && !loadError}
 	<div class="adds">
 		<button class="add" aria-label="New folder" onclick={() => (ask = { kind: 'new-folder' })}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"
@@ -508,6 +585,15 @@
 {:else if ask?.kind === 'move-note'}
 	{@const note = findNote(data, ask.id)}
 	<MoveDialog {data} what={note ? `“${noteTitle(note)}”` : 'the note'} current={note?.folder ?? null} onmove={moveTo} onclose={() => (ask = null)} />
+{:else if ask?.kind === 'move-picked'}
+	<MoveDialog
+		{data}
+		what={pickedRefs.length === 1 ? 'one item' : `${pickedRefs.length} items`}
+		current={folder}
+		moving={pickedRefs.filter((r) => r.kind === 'folder').map((r) => r.id)}
+		onmove={movePicked}
+		onclose={() => (ask = null)}
+	/>
 {:else if ask?.kind === 'move-folder'}
 	{@const f = findFolder(data, ask.id)}
 	<MoveDialog {data} what={f ? `“${f.name}”` : 'the folder'} current={f?.parent ?? null} moving={ask.id} onmove={moveTo} onclose={() => (ask = null)} />
@@ -659,6 +745,37 @@
 	.add svg {
 		width: 1.6rem;
 		height: 1.6rem;
+	}
+	.edit,
+	.done {
+		min-height: var(--tap);
+		padding: 0 0.8rem;
+		border-radius: 0.5rem;
+	}
+	.edit {
+		border: 1px solid var(--control-border);
+		background: none;
+		color: var(--text);
+	}
+	.picked-bar {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.6rem max(1rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+		background: var(--surface);
+		border-top: 1px solid var(--border);
+		z-index: 1;
+	}
+	.picked-bar .count {
+		flex: 1;
+		color: var(--muted);
+	}
+	.picked-bar button {
+		min-height: var(--tap);
 	}
 	.sorting {
 		display: grid;
