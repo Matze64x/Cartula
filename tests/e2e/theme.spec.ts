@@ -22,7 +22,7 @@ test('Automatic by default: follows the system’s light or dark mode (the brows
 	await expect(settings.getByRole('radio', { name: 'Automatic' })).toBeChecked();
 	// another setting changed: the theme still isn't stored (so it isn't a choice)
 	await settings.getByRole('button', { name: 'Close' }).click();
-	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('button', { name: 'Sort and view' }).click();
 	await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Name' }).click();
 	expect(await storedTheme(page)).toBeUndefined();
 });

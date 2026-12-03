@@ -11,7 +11,7 @@ const rows = (page: Page) => list(page).getByRole('option');
 const rowNames = (page: Page) => rows(page).locator('.name').allTextContents();
 
 async function sortBy(page: Page, by: 'Last edited' | 'Name' | 'Custom', foldersFirst?: boolean) {
-	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('button', { name: 'Sort and view' }).click();
 	const menu = page.getByRole('dialog', { name: 'Notes' });
 	await menu.getByRole('radio', { name: by }).click();
 	if (foldersFirst !== undefined) await menu.getByRole('switch', { name: 'Folders on top' }).setChecked(foldersFirst);
@@ -160,7 +160,7 @@ test.describe('tree view', () => {
 		await newFolder(page, 'Inner');
 		await writeNote(page, 'Deep note');
 		await page.getByRole('navigation', { name: 'Folder path' }).getByRole('button', { name: 'Cartula' }).click();
-		await page.getByRole('button', { name: 'Folder actions' }).click();
+		await page.getByRole('button', { name: 'Sort and view' }).click();
 		await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Tree' }).click();
 		await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
 		expect(await rowNames(page)).toEqual(['Outer']);
@@ -188,7 +188,7 @@ test.describe('tree view', () => {
 		await newFolder(page, 'Inner');
 		await page.getByRole('navigation', { name: 'Folder path' }).getByRole('button', { name: 'Cartula' }).click();
 		await writeNote(page, 'Mover');
-		await page.getByRole('button', { name: 'Folder actions' }).click();
+		await page.getByRole('button', { name: 'Sort and view' }).click();
 		await page.getByRole('dialog', { name: 'Notes' }).getByRole('radio', { name: 'Tree' }).click();
 		await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
 		await row(page, 'Mover').getByRole('button', { name: 'Actions for Mover' }).click();

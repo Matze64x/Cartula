@@ -4,6 +4,7 @@
 	(`onaction`). The search field finds notes in all folders by their title and text.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { EmptyState, SelectableList, touchFirst } from 'keel/ui';
 	import { folderPath, listRows, noteTitle, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
 	import { formatWhen, snippet } from './display';
@@ -20,6 +21,7 @@
 		onnewnote,
 		onaction,
 		ontoggle,
+		tools,
 	}: {
 		data: CartulaData;
 		/** null: the top */
@@ -36,6 +38,8 @@
 		onaction: (ref: EntryRef) => void;
 		/** Tree: a folder's row was tapped (open or close it) */
 		ontoggle: (id: Id) => void;
+		/** Buttons to the right of the search field (sort and view, Edit) */
+		tools?: Snippet;
 	} = $props();
 
 	type Item = ({ kind: 'folder'; folder: Folder; count: number; open: boolean } | { kind: 'note'; note: Note; title: string; path: string | null }) & { depth: number };
@@ -114,6 +118,8 @@
 	function menuButton(e: MouseEvent, i: Item) {
 		// (not the row's click: that would open it)
 		e.stopPropagation();
+		// (on a phone the menu's closing mustn't give the focus back to it: it would stay lit up)
+		if (touchFirst && e.currentTarget instanceof HTMLElement) e.currentTarget.blur();
 		onaction(refOf(i));
 	}
 
@@ -130,6 +136,7 @@
 
 <div class="search">
 	<input type="search" placeholder="Search all notes" aria-label="Search all notes" bind:value={query} autocomplete="off" />
+	{@render tools?.()}
 </div>
 {#if !query.trim() && !expanded}<Breadcrumb {data} {folder} onopen={onopenfolder} />{/if}
 
@@ -193,8 +200,14 @@
 	.search {
 		padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
 	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
 	.search input {
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 	}
 	.row {
 		display: flex;

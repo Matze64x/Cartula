@@ -6,7 +6,7 @@
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:window|destroy).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote, addNote } from './app';
+import { editor, fileAction, list, row, stored, waitForApp, writeNote, addNote } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -148,7 +148,7 @@ test.beforeEach(async ({ page }) => {
 
 test('import with a preview, and export where the user chooses', async ({ page }) => {
 	await importFile(page);
-	await expect((await openSettings(page)).getByRole('button', { name: 'Undo import' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Undo import' })).toBeVisible();
 	await page.keyboard.press('Escape');
 
 	await writeNote(page, 'Added on the desktop');
@@ -157,6 +157,22 @@ test('import with a preview, and export where the user chooses', async ({ page }
 	await expect(page.getByRole('status')).toContainText('Exported.');
 	// the extension is added
 	expect(await notesIn(page, '/home/user/export.json')).toBe(4);
+});
+
+test('after an import, "Imported." offers Undo import; dismissed, the import stays (also after a restart)', async ({ page }) => {
+	await importFile(page);
+	const banner = page.getByRole('status').filter({ hasText: 'Imported.' });
+	await banner.getByRole('button', { name: 'Undo import' }).click();
+	await expect.poll(() => notes(page)).toBe(0);
+	await expect(banner).toHaveCount(0);
+
+	await importFile(page);
+	await banner.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(banner).toHaveCount(0);
+	await page.reload();
+	await waitForApp(page);
+	await expect(row(page, 'Shopping')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Undo import' })).toHaveCount(0);
 });
 
 test('a canceled dialog changes nothing', async ({ page }) => {

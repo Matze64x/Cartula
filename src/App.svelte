@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync, tick } from 'svelte';
-	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, UndoImportNotice, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
@@ -65,6 +65,17 @@
 	$effect(() => {
 		const colors = settings.colors;
 		applyColors(colorsFor(shownTheme(), colors));
+	});
+
+	// the floating buttons go up while notices float at the bottom (e.g. "Imported." with Undo import)
+	let noticesHeight = $state(0);
+	$effect(() => {
+		const element = document.querySelector<HTMLElement>('.notices');
+		if (!element) return;
+		// (plus a gap, when there are any)
+		const observer = new ResizeObserver(() => (noticesHeight = element.offsetHeight && element.offsetHeight + 8));
+		observer.observe(element);
+		return () => observer.disconnect();
 	});
 
 	/** "New version available" was closed (until the next start) */
@@ -379,7 +390,8 @@
 		if (chosen?.ok) {
 			void run(async () => {
 				await workspace.applyImport(chosen);
-				return 'Imported.';
+				// (Keel's UndoImportNotice says "Imported." and offers Undo import)
+				return null;
 			});
 		}
 	}
@@ -415,7 +427,7 @@
 <input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
 
 {#snippet more()}
-	<button class="icon" aria-label={editing ? 'Note actions' : 'Folder actions'} disabled={busy} onclick={() => (menu = editing ? 'note' : 'folder')}>
+	<button class="icon" aria-label="Note actions" disabled={busy} onclick={() => (menu = 'note')}>
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
 	</button>
 {/snippet}
@@ -423,10 +435,21 @@
 	<PageBar title={editor?.title() ?? ''} onback={back}>{@render more()}</PageBar>
 {/snippet}
 {#snippet tools()}
-	{#if organizing && !editing}
-		<button class="primary done" onclick={() => organize(false)}>Done</button>
-	{:else if !editing}
-		<SyncSwitch {sync} /><button class="edit" disabled={busy} onclick={() => organize(true)}>Edit</button>{@render more()}
+	{#if !editing}<SyncSwitch {sync} />{/if}
+{/snippet}
+<!-- next to the search field (in Edit mode, where it was: Done in Edit's place) -->
+{#snippet listTools()}
+	<button class="tool" aria-label="Sort and view" title="Sort and view" disabled={busy} onclick={() => (menu = 'folder')}>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3zm0 5h12v2H3zm0 5h6v2H3z" /></svg>
+	</button>
+	{#if organizing}
+		<button class="tool primary" aria-label="Done" title="Done" onclick={() => organize(false)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" /></svg>
+		</button>
+	{:else}
+		<button class="tool" aria-label="Edit" title="Edit: select, reorder, move, delete" disabled={busy} onclick={() => organize(true)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 7h-9v2h9zm0 8h-9v2h9zM5.54 11 2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41z" /></svg>
+		</button>
 	{/if}
 {/snippet}
 <AppHeader title={editing ? notebar : 'Cartula'} {tools} onhelp={() => (shortcuts.helpOpen = true)} onsettings={() => (settingsOpen = true)} settingsKeys="Mod+," />
@@ -437,6 +460,7 @@
 	{:else if workspace.ready}
 		{#if organizing}
 			<div hidden={editing}>
+				<div class="list-bar"><p class="muted">Select, reorder, move or delete.</p>{@render listTools()}</div>
 				{#if !tree}<Breadcrumb {data} {folder} onopen={openFolder} />{/if}
 				<EditList {data} {folder} sorting={settings.sorting} expanded={expandedSet} bind:selected={picked} onstep={stepped} ontoggle={(id) => settings.toggleExpanded(id)} />
 			</div>
@@ -451,6 +475,7 @@
 				onopenfolder={openFolder}
 				onopennote={openNote}
 				onnewnote={() => newNote()}
+				tools={listTools}
 				onaction={(ref) => (menu = { kind: 'entry', ref })}
 				expanded={expandedSet}
 				ontoggle={(id) => settings.toggleExpanded(id)}
@@ -482,7 +507,7 @@
 		<button class="danger" disabled={pickedRefs.length === 0} onclick={deletePicked}>Delete</button>
 	</div>
 {:else if !editing && workspace.ready && !loadError}
-	<div class="adds">
+	<div class="adds" style:--lift="{noticesHeight}px">
 		<button class="add" aria-label="New folder" onclick={() => (ask = { kind: 'new-folder' })}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"
 				><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8zm5 6h2v3h3v2h-3v3h-2v-3h-3v-2h3z" /></svg
@@ -496,6 +521,7 @@
 {/if}
 
 <Notices undo={{ available: !!workspace.undoLabel, run: undo, keys: 'Mod+z' }}>
+	<UndoImportNotice {workspace} />
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
@@ -670,13 +696,6 @@
 			settingsOpen = false;
 			exportFile();
 		}}
-		onundoimport={() => {
-			settingsOpen = false;
-			void run(async () => {
-				await workspace.undoImport();
-				return 'Import undone.';
-			});
-		}}
 		onclear={() => {
 			settingsOpen = false;
 			const failed = workspace.unreadable;
@@ -722,7 +741,8 @@
 	.adds {
 		position: fixed;
 		right: max(1rem, env(safe-area-inset-right));
-		bottom: max(1rem, env(safe-area-inset-bottom));
+		bottom: calc(max(1rem, env(safe-area-inset-bottom)) + var(--lift, 0px));
+		transition: bottom 0.15s;
 		display: flex;
 		gap: 0.6rem;
 		z-index: 1;
@@ -745,16 +765,37 @@
 		width: 1.6rem;
 		height: 1.6rem;
 	}
-	.edit,
-	.done {
+	/* the list's buttons next to the search field: framed icons, like the header's */
+	.tool {
+		flex: none;
+		display: grid;
+		place-items: center;
+		min-width: var(--tap);
 		min-height: var(--tap);
-		padding: 0 0.8rem;
-		border-radius: 0.5rem;
+		padding: 0;
+		color: var(--muted);
 	}
-	.edit {
-		border: 1px solid var(--control-border);
-		background: none;
-		color: var(--text);
+	.tool.primary {
+		color: var(--accent-text);
+	}
+	@media (hover: hover) {
+		.tool:not(.primary):hover {
+			color: var(--text);
+		}
+	}
+	.tool svg {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
+	.list-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+	}
+	.list-bar p {
+		flex: 1;
+		margin: 0;
 	}
 	.picked-bar {
 		position: fixed;

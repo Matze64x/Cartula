@@ -142,7 +142,7 @@ test('automatic: a new version installs in the background and takes over when th
 			document.dispatchEvent(new Event('visibilitychange'));
 		});
 	// not while something is being edited: a dialog is open
-	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('button', { name: 'Sort and view' }).click();
 	await expect(page.getByRole('dialog', { name: 'Notes' })).toBeVisible();
 	await hide();
 	await page.waitForTimeout(1500);

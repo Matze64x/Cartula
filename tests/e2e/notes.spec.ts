@@ -104,7 +104,7 @@ test('rename, move and delete a note (with undo)', async ({ page }) => {
 test('deleting a folder with notes: at once, and can be undone', async ({ page }) => {
 	await newFolder(page, 'Old');
 	await writeNote(page, 'Old note');
-	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('button', { name: 'Sort and view' }).click();
 	await page.getByRole('button', { name: 'Delete folder' }).click();
 	await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveCount(0);
 	expect(await stored(page)).toEqual({ folders: [], notes: [] });
@@ -154,7 +154,7 @@ test('the note and folder menus close with their ×', async ({ page }) => {
 	await menu.getByRole('button', { name: 'Close' }).click();
 	await expect(menu).toBeHidden();
 	await page.getByRole('button', { name: 'Back' }).click();
-	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('button', { name: 'Sort and view' }).click();
 	await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
 	await expect(page.getByRole('dialog', { name: 'Notes' })).toBeHidden();
 });
