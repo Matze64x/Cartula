@@ -185,3 +185,14 @@ test.describe('tree view', () => {
 		await expect.poll(async () => (await stored(page)).notes[0]!.folder).toBe((await stored(page)).folders.find((f) => f.name === 'Inner')!.id);
 	});
 });
+
+test('a row’s menu is a small card on a phone too, not the whole screen', async ({ page }) => {
+	await writeNote(page, 'Small');
+	await row(page, 'Small').getByRole('button', { name: 'Actions for Small' }).click();
+	const menu = page.getByRole('dialog', { name: 'Small' });
+	await expect(menu).toBeVisible();
+	const box = (await menu.boundingBox())!;
+	const viewport = page.viewportSize()!;
+	expect(box.width).toBeLessThan(viewport.width);
+	expect(box.height).toBeLessThan(viewport.height / 2);
+});
