@@ -234,7 +234,28 @@
 		if (!view) return;
 		if (action.kind === 'indent') indentMore(view);
 		else if (action.kind === 'outdent') indentLess(view);
-		else view.dispatch(view.state.replaceSelection(action.text), { scrollIntoView: true, userEvent: 'input.type' });
+		else if (action.kind === 'text') view.dispatch(view.state.replaceSelection(action.text), { scrollIntoView: true, userEvent: 'input.type' });
+	}
+
+	/** Where the cursor key's drag started: the text cursor's middle, in page coordinates */
+	let drag: { x: number; y: number } | null = null;
+
+	/**
+	 * The cursor key (keyboard bar): the text cursor follows the finger by as much as it moved, freely
+	 * in both directions; the page scrolls along at the edges (page coordinates, so that doesn't add up).
+	 */
+	export function cursorDrag(phase: 'start' | 'move' | 'end', dx = 0, dy = 0) {
+		if (!view) return;
+		if (phase === 'end') return void (drag = null);
+		if (phase === 'start') {
+			const c = view.coordsAtPos(view.state.selection.main.head);
+			drag = c ? { x: c.left + window.scrollX, y: (c.top + c.bottom) / 2 + window.scrollY } : null;
+			return;
+		}
+		if (!drag) return;
+		const pos = view.posAtCoords({ x: drag.x + dx - window.scrollX, y: drag.y + dy - window.scrollY }, false);
+		if (pos === view.state.selection.main.head && view.state.selection.main.empty) return;
+		view.dispatch({ selection: { anchor: pos }, scrollIntoView: true, userEvent: 'select.pointer' });
 	}
 
 	/** Takes the cursor out of the text, which closes a touch keyboard */

@@ -63,6 +63,26 @@ test.describe('on a touch screen', () => {
 		await expect.poll(async () => (await stored(page)).notes[0]?.text).toBe('- item');
 	});
 
+	test('the cursor key: press and drag, and the text cursor follows the finger (lines up and down, characters sideways)', async ({ page }) => {
+		await page.getByRole('button', { name: 'New note' }).click();
+		await page.keyboard.insertText('line one\nline two\nline three');
+		const lineHeight = await editor(page).locator('.cm-line').first().evaluate((el) => el.getBoundingClientRect().height);
+		const cursorKey = key(page, 'Cursor');
+		const box = (await cursorKey.boundingBox())!;
+		const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+		const fire = (type: string, cx: number, cy: number) =>
+			cursorKey.evaluate((el, [type, cx, cy]) => el.dispatchEvent(new PointerEvent(type as string, { pointerType: 'touch', pointerId: 4, isPrimary: true, clientX: cx as number, clientY: cy as number, bubbles: true, cancelable: true })), [type, cx, cy] as const);
+		// two lines up, then far left: the start of the first line
+		await fire('pointerdown', x, y);
+		await fire('pointermove', x, y - lineHeight);
+		await fire('pointermove', x, y - 2 * lineHeight);
+		await fire('pointermove', x - 2000, y - 2 * lineHeight);
+		await fire('pointerup', x - 2000, y - 2 * lineHeight);
+		await expect(editor(page)).toBeFocused();
+		await press(page, '#');
+		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['#line one\nline two\nline three']);
+	});
+
 	test('"Hide keyboard" takes the cursor out of the note, and the bar goes', async ({ page }) => {
 		await page.getByRole('button', { name: 'New note' }).click();
 		await page.keyboard.type('x');
@@ -87,16 +107,16 @@ test.describe('Settings → Keyboard keys (touch screens)', () => {
 		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('# @ % " \' &');
 		await dialog.getByLabel('Key 1', { exact: true }).fill('§ €');
 		await dialog.getByRole('button', { name: 'Add a key' }).click();
-		await expect(dialog.getByLabel('Key 8', { exact: true })).toBeFocused();
+		await expect(dialog.getByLabel('Key 9', { exact: true })).toBeFocused();
 		await page.keyboard.insertText('"- [ ] " x');
-		await dialog.getByRole('button', { name: 'Move key 8 up' }).click();
+		await dialog.getByRole('button', { name: 'Move key 9 up' }).click();
 		await dialog.getByRole('button', { name: 'Done' }).click();
 		await page.keyboard.press('Escape');
 
 		await page.reload();
 		await waitForApp(page);
 		await page.getByRole('button', { name: 'New note' }).click();
-		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '- [ ]', '*', '']);
+		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '*', '- [ ]', '✥', '']);
 		await press(page, '§', { holdMs: 500, slideTo: '€' });
 		await press(page, '- [ ]');
 		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['€- [ ] ']);

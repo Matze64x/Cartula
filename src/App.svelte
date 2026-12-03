@@ -359,7 +359,7 @@
 </main>
 
 {#if editing && editorFocused && touchFirst}
-	<KeyBar slots={slotsFrom(settings.keySlots)} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} onhide={() => editor?.hideKeyboard()} />
+	<KeyBar slots={slotsFrom(settings.keySlots)} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} oncursor={(phase, dx, dy) => editor?.cursorDrag(phase, dx, dy)} onhide={() => editor?.hideKeyboard()} />
 {/if}
 
 {#if !editing && workspace.ready && !loadError}

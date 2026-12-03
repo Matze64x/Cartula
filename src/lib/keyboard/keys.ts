@@ -2,11 +2,18 @@
  * The keys of the bar above the touch keyboard: slots, each with a main key (a tap) and more keys
  * (a long press). A key types text (a character or a snippet like `- [ ] `) or does an action.
  */
-export type KeyAction = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'indent' } | { readonly kind: 'outdent' };
+export type KeyAction =
+	| { readonly kind: 'text'; readonly text: string }
+	| { readonly kind: 'indent' }
+	| { readonly kind: 'outdent' }
+	/** Press and drag: the text cursor follows the finger (a slot's main key only; no long press) */
+	| { readonly kind: 'cursor' };
 
 export interface Key {
 	/** What the key shows */
 	readonly label: string;
+	/** What it's called (screen readers), if not its label */
+	readonly name?: string;
 	readonly action: KeyAction;
 }
 
@@ -20,10 +27,11 @@ export interface Slot {
 export const textKey = (text: string): Key => ({ label: text.trim() || text, action: { kind: 'text', text } });
 export const INDENT: Key = { label: '⇥', action: { kind: 'indent' } };
 export const OUTDENT: Key = { label: '⇤', action: { kind: 'outdent' } };
+export const CURSOR: Key = { label: '✥', name: 'Cursor', action: { kind: 'cursor' } };
 
 const slot = (main: Key, ...more: (Key | string)[]): Slot => ({ main, more: more.map((k) => (typeof k === 'string' ? textKey(k) : k)) });
 
-/** The slots a device starts with (user's choice 2026-12-03) */
+/** The slots a device starts with (user's choice 2026-12-03; the cursor key added the same day) */
 export const DEFAULT_SLOTS: readonly Slot[] = [
 	slot(INDENT, OUTDENT),
 	slot(textKey('#'), '@', '%', '"', "'", '&'),
@@ -33,12 +41,13 @@ export const DEFAULT_SLOTS: readonly Slot[] = [
 	slot(textKey('.'), ':', ';', '!', '?', '/'),
 	slot(textKey('<'), '>', '=', '+'),
 	slot(textKey('*'), '**', '_', '^'),
+	slot(CURSOR),
 ];
 
 /**
  * A slot as the user writes it in the settings: its keys separated by spaces, the first being the
  * main key. A key with spaces in it is put in double quotes ("- [ ] "); {tab} and {shift-tab} are the
- * indent and outdent actions. Empty or nothing usable: null.
+ * indent and outdent actions, {cursor} the cursor key. Empty or nothing usable: null.
  */
 export function parseSlot(text: string): Slot | null {
 	const keys: Key[] = [];
@@ -46,6 +55,7 @@ export function parseSlot(text: string): Slot | null {
 		const token = m[1] ?? m[2]!;
 		if (m[2] === '{tab}') keys.push(INDENT);
 		else if (m[2] === '{shift-tab}') keys.push(OUTDENT);
+		else if (m[2] === '{cursor}') keys.push(CURSOR);
 		else keys.push(textKey(token));
 	}
 	const [main, ...more] = keys;
@@ -55,6 +65,7 @@ export function parseSlot(text: string): Slot | null {
 function keyText(key: Key): string {
 	if (key.action.kind === 'indent') return '{tab}';
 	if (key.action.kind === 'outdent') return '{shift-tab}';
+	if (key.action.kind === 'cursor') return '{cursor}';
 	const text = key.action.text;
 	return /\s/.test(text) || (text.length > 1 && text.startsWith('"')) ? `"${text}"` : text;
 }

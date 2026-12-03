@@ -45,7 +45,7 @@
 <Modal title="Keyboard keys" {onclose}>
 	<p class="muted intro">
 		The keys on top of the keyboard, on this device. Each line is a key: what a tap types first, then what a long press offers, separated by spaces.
-		Put a key with spaces in quotes (<code>"- [ ] "</code>); <code>{'{tab}'}</code> and <code>{'{shift-tab}'}</code> indent and outdent.
+		Put a key with spaces in quotes (<code>"- [ ] "</code>); <code>{'{tab}'}</code> and <code>{'{shift-tab}'}</code> indent and outdent; <code>{'{cursor}'}</code> is the cursor key (press and drag).
 	</p>
 	<div class="preview" aria-label="Preview">
 		{#each slots as s, i (i)}<span class="key">{s.main.label}</span>{/each}

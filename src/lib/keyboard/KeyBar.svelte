@@ -2,7 +2,8 @@
 	The bar of keys on top of the touch keyboard (shown by App while a note has the cursor on a touch
 	screen). It sits at the bottom of what the keyboard leaves visible (`visualViewport`). A tap types
 	a slot's main key; holding it opens its more keys above it: slide to one and let go. The last button
-	hides the keyboard (iOS has none of its own).
+	hides the keyboard (iOS has none of its own). The cursor key works like iOS's space bar trackpad:
+	press and drag, and the text cursor follows the finger.
 	Pressing a key must not take the focus from the note (the keyboard would close): presses are
 	handled with pointer events, and the touch's default (focus, text selection) is stopped.
 -->
@@ -13,11 +14,14 @@
 	let {
 		slots,
 		onkey,
+		oncursor,
 		onhide,
 		height = $bindable(0),
 	}: {
 		slots: readonly Slot[];
 		onkey: (action: KeyAction) => void;
+		/** The cursor key: pressed (`start`), the finger moved by dx/dy since (`move`), let go (`end`) */
+		oncursor: (phase: 'start' | 'move' | 'end', dx?: number, dy?: number) => void;
 		onhide: () => void;
 		/** The bar's height (the editor keeps the cursor above it) */
 		height?: number;
@@ -46,7 +50,7 @@
 	});
 
 	/** The slot being pressed, and its long-press menu once open */
-	let press = $state<{ slot: number; pointer: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+	let press = $state<{ slot: number; pointer: number; timer: ReturnType<typeof setTimeout> | undefined; cursor: { x: number; y: number } | null } | null>(null);
 	let menu = $state<{ slot: number; left: number; chosen: number } | null>(null);
 	let menuElement = $state<HTMLElement>();
 	let bar: HTMLElement;
@@ -62,8 +66,13 @@
 		} catch {
 			// a pointer the browser doesn't know (synthetic): the moves still bubble here
 		}
+		if (slots[index]!.main.action.kind === 'cursor') {
+			press = { slot: index, pointer: e.pointerId, timer: undefined, cursor: { x: e.clientX, y: e.clientY } };
+			oncursor('start');
+			return;
+		}
 		const timer = setTimeout(() => openMenu(index, button), LONG_PRESS_MS);
-		press = { slot: index, pointer: e.pointerId, timer };
+		press = { slot: index, pointer: e.pointerId, timer, cursor: null };
 	}
 
 	function openMenu(index: number, button: HTMLElement) {
@@ -81,6 +90,7 @@
 	}
 
 	function move(e: PointerEvent) {
+		if (press?.cursor && e.pointerId === press.pointer) return oncursor('move', e.clientX - press.cursor.x, e.clientY - press.cursor.y);
 		if (!press || e.pointerId !== press.pointer || !menu || !menuElement) return;
 		const options = [...menuElement.querySelectorAll<HTMLElement>('[data-option]')];
 		// the option under the finger, or the nearest one at either end
@@ -94,6 +104,10 @@
 
 	function up(e: PointerEvent) {
 		if (!press || e.pointerId !== press.pointer) return;
+		if (press.cursor) {
+			press = null;
+			return oncursor('end');
+		}
 		clearTimeout(press.timer);
 		const slot = slots[press.slot]!;
 		const key: Key | undefined = menu ? slot.more[menu.chosen] : slot.main;
@@ -103,6 +117,7 @@
 	}
 
 	function cancel() {
+		if (press?.cursor) oncursor('end');
 		if (press) clearTimeout(press.timer);
 		press = null;
 		menu = null;
@@ -128,8 +143,8 @@
 				tabindex="-1"
 				class="key"
 				class:pressed={press?.slot === i}
-				class:has-more={s.more.length > 0}
-				aria-label={s.main.label}
+				class:has-more={s.more.length > 0 && s.main.action.kind !== 'cursor'}
+				aria-label={s.main.name ?? s.main.label}
 				onpointerdown={(e) => down(e, i)}
 				onpointermove={move}
 				onpointerup={up}
