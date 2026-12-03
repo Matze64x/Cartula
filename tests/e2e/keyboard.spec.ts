@@ -1,6 +1,6 @@
 /** The bar of keys on top of the touch keyboard (touch screens only: the iPhone project). */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, stored, waitForApp } from './app';
+import { editor, openSettings, stored, waitForApp } from './app';
 
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Keys' });
 const key = (page: Page, label: string) => bar(page).getByRole('button', { name: label, exact: true });
@@ -70,6 +70,42 @@ test.describe('on a touch screen', () => {
 		await expect(editor(page)).not.toBeFocused();
 		await expect(bar(page)).toBeHidden();
 		await expect(editor(page)).toBeVisible();
+	});
+});
+
+test.describe('Settings → Keyboard keys (touch screens)', () => {
+	test.skip(({ hasTouch }) => !hasTouch, 'touch screens only');
+
+	test('keys can be changed, removed, added and reset; they stay on this device', async ({ page }) => {
+		await page.goto('/');
+		await waitForApp(page);
+		const settings = await openSettings(page);
+		await settings.getByRole('button', { name: 'Keyboard keys…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Keyboard keys' });
+		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('{tab} {shift-tab}');
+		await dialog.getByRole('button', { name: 'Remove key 1' }).click();
+		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('# @ % " \' &');
+		await dialog.getByLabel('Key 1', { exact: true }).fill('§ €');
+		await dialog.getByRole('button', { name: 'Add a key' }).click();
+		await expect(dialog.getByLabel('Key 8', { exact: true })).toBeFocused();
+		await page.keyboard.insertText('"- [ ] " x');
+		await dialog.getByRole('button', { name: 'Move key 8 up' }).click();
+		await dialog.getByRole('button', { name: 'Done' }).click();
+		await page.keyboard.press('Escape');
+
+		await page.reload();
+		await waitForApp(page);
+		await page.getByRole('button', { name: 'New note' }).click();
+		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '- [ ]', '*', '']);
+		await press(page, '§', { holdMs: 500, slideTo: '€' });
+		await press(page, '- [ ]');
+		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['€- [ ] ']);
+
+		await page.getByRole('button', { name: 'Back' }).click();
+		await (await openSettings(page)).getByRole('button', { name: 'Keyboard keys…' }).click();
+		await dialog.getByRole('button', { name: 'Reset' }).click();
+		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('{tab} {shift-tab}');
+		expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cartula-settings-v1')!).keySlots)).toBe(null);
 	});
 });
 

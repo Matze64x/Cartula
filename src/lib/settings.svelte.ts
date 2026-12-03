@@ -10,9 +10,11 @@ interface Values {
 	updates: 'auto' | 'ask';
 	/** Desktop app: the file the data is backed up to, or null for none */
 	backupPath: string | null;
+	/** The touch keyboard's bar: each slot as written in the settings (`parseSlot`), or null for the defaults */
+	keySlots: readonly string[] | null;
 }
 
-const DEFAULTS: Values = { updates: 'auto', backupPath: null };
+const DEFAULTS: Values = { updates: 'auto', backupPath: null, keySlots: null };
 
 function load(): Values {
 	try {
@@ -20,6 +22,7 @@ function load(): Values {
 		return {
 			updates: raw.updates === 'ask' ? 'ask' : 'auto',
 			backupPath: typeof raw.backupPath === 'string' && raw.backupPath !== '' ? raw.backupPath : null,
+			keySlots: Array.isArray(raw.keySlots) && raw.keySlots.every((x) => typeof x === 'string') ? raw.keySlots : null,
 		};
 	} catch {
 		return { ...DEFAULTS };
@@ -45,6 +48,13 @@ class Settings {
 	}
 	set backupPath(backupPath: string | null) {
 		this.#set({ backupPath });
+	}
+
+	get keySlots(): readonly string[] | null {
+		return this.#values.keySlots;
+	}
+	set keySlots(keySlots: readonly string[] | null) {
+		this.#set({ keySlots });
 	}
 
 	#set(changes: Partial<Values>) {

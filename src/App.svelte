@@ -6,7 +6,7 @@
 	import FolderView from './lib/FolderView.svelte';
 	import NoteEditor from './lib/NoteEditor.svelte';
 	import KeyBar from './lib/keyboard/KeyBar.svelte';
-	import { DEFAULT_SLOTS } from './lib/keyboard/keys';
+	import { slotsFrom } from './lib/keyboard/keys';
 	import ImportDialog from './lib/ImportDialog.svelte';
 	import MoveDialog from './lib/MoveDialog.svelte';
 	import NameDialog from './lib/NameDialog.svelte';
@@ -359,7 +359,7 @@
 </main>
 
 {#if editing && editorFocused && touchFirst}
-	<KeyBar slots={DEFAULT_SLOTS} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} onhide={() => editor?.hideKeyboard()} />
+	<KeyBar slots={slotsFrom(settings.keySlots)} bind:height={keyBarHeight} onkey={(action) => editor?.runKey(action)} onhide={() => editor?.hideKeyboard()} />
 {/if}
 
 {#if !editing && workspace.ready && !loadError}

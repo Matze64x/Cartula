@@ -3,7 +3,8 @@
 	the data file) and the devices it syncs with. Changes apply at once.
 -->
 <script lang="ts">
-	import { attempt, displayKeys, Modal, notices, Segmented } from 'keel/ui';
+	import { attempt, displayKeys, Modal, notices, Segmented, touchFirst } from 'keel/ui';
+	import KeyboardDialog from './keyboard/KeyboardDialog.svelte';
 	import { log } from 'keel/log';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
@@ -41,6 +42,7 @@
 	} = $props();
 	const location = isDesktop ? dataLocation().catch(() => null) : null;
 	let confirmingClear = $state(false);
+	let keyboardOpen = $state(false);
 	/** Why choosing the backup file failed (shown here: a notice would be behind the dialog) */
 	let failure = $state<string | null>(null);
 
@@ -58,6 +60,12 @@
 
 <Modal title="Settings" closeButton {onclose}>
 	<div class="settings">
+		{#if touchFirst}
+			<h3>Keyboard</h3>
+			<div class="row"><button type="button" onclick={() => (keyboardOpen = true)}>Keyboard keys…</button></div>
+			<p class="muted file">The keys on top of the keyboard, on this device.</p>
+			<hr />
+		{/if}
 		<Devices {sync} />
 		<hr />
 		<h3>Data</h3>
@@ -134,6 +142,10 @@
 		<div class="buttons"><button type="button" class="primary" onclick={onclose}>Done</button></div>
 	</div>
 </Modal>
+
+{#if keyboardOpen}
+	<KeyboardDialog onclose={() => (keyboardOpen = false)} />
+{/if}
 
 {#if confirmingClear}
 	<Modal title="Clear data?" closeButton onclose={() => (confirmingClear = false)}>

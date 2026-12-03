@@ -34,3 +34,41 @@ export const DEFAULT_SLOTS: readonly Slot[] = [
 	slot(textKey('<'), '>', '=', '+'),
 	slot(textKey('*'), '**', '_', '^'),
 ];
+
+/**
+ * A slot as the user writes it in the settings: its keys separated by spaces, the first being the
+ * main key. A key with spaces in it is put in double quotes ("- [ ] "); {tab} and {shift-tab} are the
+ * indent and outdent actions. Empty or nothing usable: null.
+ */
+export function parseSlot(text: string): Slot | null {
+	const keys: Key[] = [];
+	for (const m of text.matchAll(/"([^"]+)"|(\S+)/g)) {
+		const token = m[1] ?? m[2]!;
+		if (m[2] === '{tab}') keys.push(INDENT);
+		else if (m[2] === '{shift-tab}') keys.push(OUTDENT);
+		else keys.push(textKey(token));
+	}
+	const [main, ...more] = keys;
+	return main ? { main, more } : null;
+}
+
+function keyText(key: Key): string {
+	if (key.action.kind === 'indent') return '{tab}';
+	if (key.action.kind === 'outdent') return '{shift-tab}';
+	const text = key.action.text;
+	return /\s/.test(text) || (text.length > 1 && text.startsWith('"')) ? `"${text}"` : text;
+}
+
+/** A slot as the settings show it (`parseSlot` reads it back) */
+export function formatSlot(slot: Slot): string {
+	return [slot.main, ...slot.more].map(keyText).join(' ');
+}
+
+/** The slots of stored settings lines (null: the defaults) */
+export function slotsFrom(lines: readonly string[] | null): readonly Slot[] {
+	if (lines === null) return DEFAULT_SLOTS;
+	return lines.map(parseSlot).filter((s): s is Slot => s !== null);
+}
+
+/** How many slots fit next to each other on a phone */
+export const MAX_SLOTS = 12;
