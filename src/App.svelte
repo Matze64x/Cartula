@@ -20,8 +20,8 @@
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
 
-	// end-to-end tests reach the app and drive the sync through this (dev builds only)
-	if (import.meta.env.DEV) Object.assign(window, { __cartulaTest: { workspace, SyncManager, notices, sync, format: syncFormat, names: SYNC_NAMES, log } });
+	// end-to-end tests reach the app and drive the sync through this (dev and e2e builds only)
+	if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __cartulaTest: { workspace, SyncManager, notices, sync, format: syncFormat, names: SYNC_NAMES, log } });
 
 	let loadError = $state<string | null>(null);
 	$effect(() => {
