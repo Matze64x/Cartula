@@ -1,14 +1,15 @@
 /**
  * What a folder shows, in which order: sorted by the last change, by name, or in the custom order the
- * user made by dragging (`moveEntry`). Platform-independent.
+ * user made (`moveEntry`, `stepEntry`). Platform-independent.
  *
  * Custom order: notes and folders without a position (new ones, moved in from elsewhere, all from
  * before positions existed) come first, latest changed first; then the positioned ones by position.
  * Moving one entry gives only it a new position between its new neighbors (so moves on two devices
  * merge), unless its neighbors have none yet: then the whole folder is numbered once.
  */
-import { findFolder, findNote } from './edit';
+import { findFolder, findNote, moveFolder, moveNote } from './edit';
 import { compareIds, type Id } from './ids';
+import type { UtcSeconds } from './time';
 import { noteTitle, type CartulaData, type Folder, type Note } from './model';
 
 export type Entry = { readonly kind: 'folder'; readonly folder: Folder } | { readonly kind: 'note'; readonly note: Note };
@@ -72,12 +73,21 @@ function numbered(data: CartulaData, order: readonly Entry[]): CartulaData {
  * only go among the notes and a folder among the folders. Nothing changes if it's there already.
  */
 export function moveEntry(data: CartulaData, ref: EntryRef, before: EntryRef | null, sorting: Sorting): CartulaData {
-	const entry = ref.kind === 'folder' ? findFolder(data, ref.id) : findNote(data, ref.id);
-	if (!entry) return data;
-	const container = ref.kind === 'folder' ? (entry as Folder).parent : (entry as Note).folder;
+	const container = containerOf(data, ref);
+	return container === undefined ? data : placed(data, ref, container, before, sorting);
+}
+
+/** The folder an entry is in (null: the top; undefined: no such entry) */
+function containerOf(data: CartulaData, ref: EntryRef): Id | null | undefined {
+	return ref.kind === 'folder' ? findFolder(data, ref.id)?.parent : findNote(data, ref.id)?.folder;
+}
+
+const same = (e: Entry, r: EntryRef | null) => r !== null && e.kind === r.kind && idOf(e) === r.id;
+
+/** Puts an entry already in `container` right before `before` there (null: at the end), in the custom order as `sorting` shows it */
+function placed(data: CartulaData, ref: EntryRef, container: Id | null, before: EntryRef | null, sorting: Sorting): CartulaData {
 	const custom = { ...sorting, by: 'custom' as const };
-	let order = sortedContents(data, container, custom);
-	const same = (e: Entry, r: EntryRef | null) => r !== null && e.kind === r.kind && idOf(e) === r.id;
+	const order = sortedContents(data, container, custom);
 	const from = order.findIndex((e) => same(e, ref));
 	const target = before === null ? order.length : order.findIndex((e) => same(e, before));
 	if (from < 0 || target < 0 || target === from || target === from + 1) return data;
@@ -93,8 +103,7 @@ export function moveEntry(data: CartulaData, ref: EntryRef, before: EntryRef | n
 		if ((pp === null || position > pp) && (np === null || position < np)) return withPosition(data, ref, position);
 	}
 	// else the folder is numbered once, in the new order
-	order = [...rest.slice(0, index), order[from]!, ...rest.slice(index)];
-	return numbered(data, order);
+	return numbered(data, [...rest.slice(0, index), order[from]!, ...rest.slice(index)]);
 }
 
 /** A row of the list: an entry, how deep it is (0: directly in the shown folder), and whether it's an open folder */
@@ -122,20 +131,43 @@ export function listRows(data: CartulaData, folder: Id | null, sorting: Sorting,
 	return rows;
 }
 
+/** The order Edit mode shows and arranges: the custom one, folders among the notes */
+export const ARRANGED: Sorting = { by: 'custom', foldersFirst: false };
+
 /**
- * Moves an entry one place up or down among its neighbors in the custom order (as shown with
- * `sorting`); nothing at either end, or past the other kind with folders on top.
+ * Where ↑ (-1) or ↓ (1) in Edit mode takes an entry, going through the list as shown (the custom
+ * order, folders among the notes; the folders in `expanded` open, below `root`), like moving a line in
+ * an outline: past a closed folder or a note next to it; into an open folder next to it (at its end
+ * going up, at its start going down); out of its folder when it's first (up) or last (down) there,
+ * right before or after that folder. Null: it can't go that way (the top or the end of what's shown).
  */
-export function stepEntry(data: CartulaData, ref: EntryRef, by: -1 | 1, sorting: Sorting): CartulaData {
-	const entry = ref.kind === 'folder' ? findFolder(data, ref.id) : findNote(data, ref.id);
-	if (!entry) return data;
-	const container = ref.kind === 'folder' ? (entry as Folder).parent : (entry as Note).folder;
-	const order = sortedContents(data, container, { ...sorting, by: 'custom' });
-	const from = order.findIndex((e) => e.kind === ref.kind && idOf(e) === ref.id);
-	const to = from + by;
-	const other = order[to];
-	if (from < 0 || !other || (sorting.foldersFirst && other.kind !== ref.kind)) return data;
-	// down: before the one after the next; up: before the previous
-	const before = by < 0 ? other : order[to + 1];
-	return moveEntry(data, ref, before ? refOf(before) : null, sorting);
+export function stepTarget(data: CartulaData, ref: EntryRef, by: -1 | 1, root: Id | null, expanded: ReadonlySet<string>): { folder: Id | null; before: EntryRef | null } | null {
+	const container = containerOf(data, ref);
+	if (container === undefined) return null;
+	const order = sortedContents(data, container, ARRANGED);
+	const from = order.findIndex((e) => same(e, ref));
+	const next = order[from + by];
+	if (next?.kind === 'folder' && expanded.has(next.folder.id)) {
+		const inside = sortedContents(data, next.folder.id, ARRANGED);
+		return { folder: next.folder.id, before: by < 0 || !inside[0] ? null : refOf(inside[0]) };
+	}
+	if (next) {
+		const after = by < 0 ? next : order[from + 2];
+		return { folder: container, before: after ? refOf(after) : null };
+	}
+	if (container === root || container === null) return null;
+	const parent = findFolder(data, container);
+	if (!parent) return null;
+	const outer = sortedContents(data, parent.parent, ARRANGED);
+	const at = outer.findIndex((e) => e.kind === 'folder' && e.folder.id === container);
+	const after = by < 0 ? outer[at] : outer[at + 1];
+	return { folder: parent.parent, before: after ? refOf(after) : null };
+}
+
+/** ↑ or ↓ in Edit mode (`stepTarget`): moves the entry there; nothing if it can't go that way */
+export function stepEntry(data: CartulaData, ref: EntryRef, by: -1 | 1, root: Id | null, expanded: ReadonlySet<string>, now: UtcSeconds): CartulaData {
+	const target = stepTarget(data, ref, by, root, expanded);
+	if (!target) return data;
+	const moved = ref.kind === 'folder' ? moveFolder(data, ref.id, target.folder, now) : moveNote(data, ref.id, target.folder, now);
+	return placed(moved, ref, target.folder, target.before, ARRANGED);
 }

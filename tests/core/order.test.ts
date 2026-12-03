@@ -76,19 +76,35 @@ describe('rows', () => {
 		expect(tree).toEqual(['0[alpha]', '0[Zeta]▾', '1inside', '0a note', '0b note']);
 	});
 
-	test('one step up or down in the custom order', async () => {
-		const { stepEntry } = await import('../../src/core');
-		const custom: Sorting = { by: 'custom', foldersFirst: false };
-		// ['[Zeta]', 'b note', '[alpha]', 'a note']
-		let x = stepEntry(d, { kind: 'note', id: id(4) }, -1, custom);
-		expect(names(sortedContents(x, null, custom))).toEqual(['[Zeta]', 'b note', 'a note', '[alpha]']);
-		x = stepEntry(x, { kind: 'folder', id: id(1) }, 1, custom);
-		expect(names(sortedContents(x, null, custom))).toEqual(['b note', '[Zeta]', 'a note', '[alpha]']);
-		expect(stepEntry(x, { kind: 'note', id: id(3) }, -1, custom)).toBe(x);
-		expect(stepEntry(x, { kind: 'folder', id: id(2) }, 1, custom)).toBe(x);
-		// folders on top: a note doesn't pass a folder
-		const top: Sorting = { by: 'custom', foldersFirst: true };
-		const y = stepEntry(d, { kind: 'note', id: id(3) }, -1, top);
-		expect(names(sortedContents(y, null, top))).toEqual(names(sortedContents(d, null, top)));
+	test('↑ ↓ in Edit mode go through the list as shown, like lines in an outline', async () => {
+		const { ARRANGED, listRows, stepEntry, stepTarget } = await import('../../src/core');
+		const open = new Set([id(1)]);
+		const shown = (x: CartulaData, root: string | null = null) => listRows(x, root as never, ARRANGED, open).map((r) => `${r.depth}${names([r.entry])[0]}`);
+		const step = (x: CartulaData, kind: 'note' | 'folder', n: number, by: -1 | 1) => stepEntry(x, { kind, id: id(n) }, by, null, open, at(100));
+		expect(shown(d)).toEqual(['0[Zeta]', '1inside', '0b note', '0[alpha]', '0a note']);
+		// up past a closed folder, then into the open one (at its end), then out of it (before it)
+		let x = step(d, 'note', 4, -1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1inside', '0b note', '0a note', '0[alpha]']);
+		x = step(step(x, 'note', 4, -1), 'note', 4, -1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1inside', '1a note', '0b note', '0[alpha]']);
+		expect(x.notes.find((n) => n.id === id(4))!.folder).toBe(id(1));
+		x = step(step(x, 'note', 4, -1), 'note', 4, -1);
+		expect(shown(x)).toEqual(['0a note', '0[Zeta]', '1inside', '0b note', '0[alpha]']);
+		// at the top: nowhere to go
+		expect(step(x, 'note', 4, -1)).toBe(x);
+		// down into the open folder (at its start), out at its end (after it); a folder moves with what's in it
+		x = step(x, 'note', 4, 1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1a note', '1inside', '0b note', '0[alpha]']);
+		x = step(step(x, 'note', 4, 1), 'note', 4, 1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1inside', '0a note', '0b note', '0[alpha]']);
+		x = step(x, 'folder', 2, -1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1inside', '0a note', '0[alpha]', '0b note']);
+		x = step(step(x, 'folder', 2, -1), 'folder', 2, -1);
+		expect(shown(x)).toEqual(['0[Zeta]', '1inside', '1[alpha]', '0a note', '0b note']);
+		expect(x.folders.find((f) => f.id === id(2))!.parent).toBe(id(1));
+		valid(x);
+		// only below the shown folder: not out of it
+		expect(stepTarget(x, { kind: 'note', id: id(5) }, -1, id(1), open)).toBeNull();
+		expect(stepTarget(x, { kind: 'note', id: id(5) }, 1, id(1), open)).toEqual({ folder: id(1), before: null });
 	});
 });

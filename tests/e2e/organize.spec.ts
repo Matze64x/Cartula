@@ -116,26 +116,40 @@ test.describe('Edit mode', () => {
 		await expect(row(page, 'Box')).toContainText('2');
 	});
 
-	test('custom order: ↑ and ↓ move a row a place (kept after a reload); without it there are none', async ({ page }) => {
+	test('↑ and ↓ move a row a place, into and out of an open folder; the list is then in that order (kept after a reload)', async ({ page }) => {
+		await newFolder(page, 'Box');
+		await page.getByRole('button', { name: 'Back' }).click();
 		await writeNote(page, 'A');
 		await writeNote(page, 'B');
-		await writeNote(page, 'C');
 		await page.getByRole('button', { name: 'Edit' }).click();
-		await expect(page.getByRole('button', { name: /^Move . up$/ })).toHaveCount(0);
-		await page.getByRole('button', { name: 'Done' }).click();
-		await sortBy(page, 'Custom');
-		await page.getByRole('button', { name: 'Edit' }).click();
+		await expect(page.getByText('↑ ↓ change it and sort the list this way')).toBeVisible();
 		// (written in the same second or not: start from the order shown)
 		const [x, y, z] = (await editNames(page)) as [string, string, string];
 		await expect(page.getByRole('button', { name: `Move ${x} up` })).toBeDisabled();
 		await expect(page.getByRole('button', { name: `Move ${z} down` })).toBeDisabled();
 		await page.getByRole('button', { name: `Move ${z} up` }).click();
 		await expect.poll(() => editNames(page)).toEqual([x, z, y]);
-		await page.getByRole('button', { name: `Move ${x} down` }).click();
-		await expect.poll(() => editNames(page)).toEqual([z, x, y]);
+		await expect(page.getByRole('status')).toContainText('your own order');
+		await expect(page.getByText('↑ ↓ change it and sort the list this way')).toHaveCount(0);
+
+		// a note goes into an open folder (and on, out of it again)
+		const note = [x, y, z].find((n) => n !== 'Box')!;
+		await page.getByRole('button', { name: 'Done' }).click();
+		await page.getByRole('button', { name: 'Edit' }).click();
+		await page.getByRole('button', { name: 'Open Box' }).click();
+		const order = await editNames(page);
+		const [from, box] = [order.indexOf(note), order.indexOf('Box')];
+		await page.getByRole('button', { name: `Move ${note} ${from > box ? 'up' : 'down'}` }).click();
+		await expect.poll(async () => (await stored(page)).notes.find((n) => n.text === note)?.folder).toBe((await stored(page)).folders[0]!.id);
+		await expect(page.locator('li.row').filter({ has: page.getByText(note, { exact: true }) })).toHaveAttribute('style', /--depth: 1/);
+		const inside = page.getByRole('button', { name: `Move ${note} ${from > box ? 'down' : 'up'}` });
+		await inside.click();
+		await expect.poll(async () => (await stored(page)).notes.find((n) => n.text === note)?.folder).toBeNull();
+
+		const shown = await editNames(page);
 		await page.reload();
 		await waitForApp(page);
-		await expect.poll(() => rowNames(page)).toEqual([z, x, y]);
+		await expect.poll(() => rowNames(page)).toEqual(shown);
 	});
 });
 

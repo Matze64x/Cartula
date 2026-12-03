@@ -18,7 +18,7 @@
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
 	import { applyTheme, colorsFor, effectiveTheme } from './lib/theme';
-	import { addFolder, contentsOf, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
+	import { addFolder, ARRANGED, contentsOf, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
 	const workspace = new Workspace();
 	const sync = makeSync(workspace);
@@ -278,9 +278,19 @@
 		picked = new Set();
 	});
 
-	/** ↑ ↓ in Edit mode: a place up or down in the custom order */
-	function stepped(ref: EntryRef, by: -1 | 1) {
-		void run(async () => (await workspace.edit('Change the order', (d) => stepEntry(d, ref, by, settings.sorting)), null));
+	/**
+	 * ↑ ↓ in Edit mode: a place up or down in the list as Edit mode shows it (custom order, folders among
+	 * the notes), into and out of open folders. The list is then sorted that way too.
+	 */
+	function stepped(ref: EntryRef, by: -1 | 1, open: ReadonlySet<string>): Promise<void> {
+		const root = tree ? null : folder;
+		return run(async () => {
+			await workspace.edit('Change the order', (d, now) => stepEntry(d, ref, by, root, open, now));
+			const { by: sortBy, foldersFirst } = settings.sorting;
+			if (sortBy === ARRANGED.by && foldersFirst === ARRANGED.foldersFirst) return null;
+			settings.sorting = ARRANGED;
+			return 'The list is now in your own order, folders among the notes (change it in the ⋯ menu).';
+		});
 	}
 
 	function movePicked(target: Id | null) {
