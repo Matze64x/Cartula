@@ -63,7 +63,24 @@ test.describe('on a touch screen', () => {
 		await expect.poll(async () => (await stored(page)).notes[0]?.text).toBe('- item');
 	});
 
-	test('the cursor key: press and drag, and the text cursor follows the finger (lines up and down, characters sideways)', async ({ page }) => {
+	test('← and → move the cursor a step; held, they repeat', async ({ page }) => {
+		await page.getByRole('button', { name: 'New note' }).click();
+		await page.keyboard.type('abc');
+		await press(page, 'Left');
+		await press(page, 'Left');
+		await page.keyboard.type('X');
+		await press(page, 'Right');
+		await page.keyboard.type('Z');
+		// held: back to the start
+		await press(page, 'Left', { holdMs: 1200 });
+		await page.keyboard.type('Y');
+		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['YaXbZc']);
+	});
+
+	test('the cursor key (from the settings): press and drag, and the text cursor follows the finger', async ({ page }) => {
+		await page.evaluate(() => localStorage.setItem('cartula-settings-v1', JSON.stringify({ keySlots: ['#', '{cursor}'] })));
+		await page.reload();
+		await waitForApp(page);
 		await page.getByRole('button', { name: 'New note' }).click();
 		await page.keyboard.insertText('line one\nline two\nline three');
 		const lineHeight = await editor(page).locator('.cm-line').first().evaluate((el) => el.getBoundingClientRect().height);
@@ -103,20 +120,20 @@ test.describe('Settings → Keyboard keys (touch screens)', () => {
 		await settings.getByRole('button', { name: 'Keyboard keys…' }).click();
 		const dialog = page.getByRole('dialog', { name: 'Keyboard keys' });
 		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('{tab} {shift-tab}');
-		await dialog.getByRole('button', { name: 'Remove key 1' }).click();
+		await dialog.getByRole('button', { name: 'Remove key 1', exact: true }).click();
 		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('# @ % " \' &');
 		await dialog.getByLabel('Key 1', { exact: true }).fill('§ €');
 		await dialog.getByRole('button', { name: 'Add a key' }).click();
-		await expect(dialog.getByLabel('Key 9', { exact: true })).toBeFocused();
+		await expect(dialog.getByLabel('Key 10', { exact: true })).toBeFocused();
 		await page.keyboard.insertText('"- [ ] " x');
-		await dialog.getByRole('button', { name: 'Move key 9 up' }).click();
+		await dialog.getByRole('button', { name: 'Move key 10 up', exact: true }).click();
 		await dialog.getByRole('button', { name: 'Done' }).click();
 		await page.keyboard.press('Escape');
 
 		await page.reload();
 		await waitForApp(page);
 		await page.getByRole('button', { name: 'New note' }).click();
-		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '*', '- [ ]', '✥', '']);
+		await expect(bar(page).getByRole('button')).toHaveText(['§', '-', '(', '`', '.', '<', '*', '←', '- [ ]', '→', '']);
 		await press(page, '§', { holdMs: 500, slideTo: '€' });
 		await press(page, '- [ ]');
 		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['€- [ ] ']);

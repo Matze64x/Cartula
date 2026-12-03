@@ -12,7 +12,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { Annotation, Prec, Transaction } from '@codemirror/state';
 	import { keymap, type ViewUpdate } from '@codemirror/view';
-	import { indentLess, indentMore } from '@codemirror/commands';
+	import { cursorCharLeft, cursorCharRight, cursorLineDown, cursorLineUp, indentLess, indentMore } from '@codemirror/commands';
 	import type { KeyAction } from './keyboard/keys';
 	import { attempt, showError } from 'keel/ui';
 	import { findNote, saveTyped, titleFromText, UNTITLED, type CartulaData, type Id } from '../core';
@@ -234,6 +234,7 @@
 		if (!view) return;
 		if (action.kind === 'indent') indentMore(view);
 		else if (action.kind === 'outdent') indentLess(view);
+		else if (action.kind === 'step') ({ left: cursorCharLeft, right: cursorCharRight, up: cursorLineUp, down: cursorLineDown })[action.direction](view);
 		else if (action.kind === 'text') view.dispatch(view.state.replaceSelection(action.text), { scrollIntoView: true, userEvent: 'input.type' });
 	}
 

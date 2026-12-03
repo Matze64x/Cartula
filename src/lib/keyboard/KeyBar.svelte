@@ -8,6 +8,7 @@
 	handled with pointer events, and the touch's default (focus, text selection) is stopped.
 -->
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { stopTouchDefaults } from 'keel/ui';
 	import type { Key, KeyAction, Slot } from './keys';
 
@@ -29,6 +30,9 @@
 
 	// (as Cogito's Sudoku pad locks a digit)
 	const LONG_PRESS_MS = 200;
+	/** A held arrow key: repeats after this, then every REPEAT_MS (as a hardware key roughly does) */
+	const REPEAT_DELAY_MS = 400;
+	const REPEAT_MS = 60;
 
 	/** Where the bar's bottom is: the bottom of the visible part of the page */
 	let bottom = $state(typeof window === 'undefined' ? 0 : (window.visualViewport?.height ?? window.innerHeight));
@@ -50,7 +54,15 @@
 	});
 
 	/** The slot being pressed, and its long-press menu once open */
-	let press = $state<{ slot: number; pointer: number; timer: ReturnType<typeof setTimeout> | undefined; cursor: { x: number; y: number } | null } | null>(null);
+	let press = $state<{
+		slot: number;
+		pointer: number;
+		timer: ReturnType<typeof setTimeout> | undefined;
+		cursor: { x: number; y: number } | null;
+		/** An arrow key: it acted on the press already (and repeats while held) */
+		repeats?: boolean;
+		stop?: () => void;
+	} | null>(null);
 	let menu = $state<{ slot: number; left: number; chosen: number } | null>(null);
 	let menuElement = $state<HTMLElement>();
 	let bar: HTMLElement;
@@ -69,6 +81,18 @@
 		if (slots[index]!.main.action.kind === 'cursor') {
 			press = { slot: index, pointer: e.pointerId, timer: undefined, cursor: { x: e.clientX, y: e.clientY } };
 			oncursor('start');
+			return;
+		}
+		const slot = slots[index]!;
+		if (slot.main.action.kind === 'step' && slot.more.length === 0) {
+			// (right away, and again while held)
+			const action = slot.main.action;
+			onkey(action);
+			let repeat: ReturnType<typeof setInterval> | undefined;
+			const timer = setTimeout(() => {
+				repeat = setInterval(() => onkey(action), REPEAT_MS);
+			}, REPEAT_DELAY_MS);
+			press = { slot: index, pointer: e.pointerId, timer, cursor: null, repeats: true, stop: () => clearInterval(repeat) };
 			return;
 		}
 		const timer = setTimeout(() => openMenu(index, button), LONG_PRESS_MS);
@@ -108,6 +132,12 @@
 			press = null;
 			return oncursor('end');
 		}
+		if (press.repeats) {
+			clearTimeout(press.timer);
+			press.stop?.();
+			press = null;
+			return;
+		}
 		clearTimeout(press.timer);
 		const slot = slots[press.slot]!;
 		const key: Key | undefined = menu ? slot.more[menu.chosen] : slot.main;
@@ -116,8 +146,12 @@
 		if (key) onkey(key.action);
 	}
 
+	// (the bar goes, e.g. the keyboard was hidden, while an arrow key is held: it stops repeating)
+	onDestroy(() => cancel());
+
 	function cancel() {
 		if (press?.cursor) oncursor('end');
+		press?.stop?.();
 		if (press) clearTimeout(press.timer);
 		press = null;
 		menu = null;

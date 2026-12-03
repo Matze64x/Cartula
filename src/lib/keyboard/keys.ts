@@ -7,7 +7,11 @@ export type KeyAction =
 	| { readonly kind: 'indent' }
 	| { readonly kind: 'outdent' }
 	/** Press and drag: the text cursor follows the finger (a slot's main key only; no long press) */
-	| { readonly kind: 'cursor' };
+	| { readonly kind: 'cursor' }
+	/** Moves the text cursor one step; held (as a slot's main key without more keys), it repeats */
+	| { readonly kind: 'step'; readonly direction: StepDirection };
+
+export type StepDirection = 'left' | 'right' | 'up' | 'down';
 
 export interface Key {
 	/** What the key shows */
@@ -28,10 +32,17 @@ export const textKey = (text: string): Key => ({ label: text.trim() || text, act
 export const INDENT: Key = { label: '⇥', action: { kind: 'indent' } };
 export const OUTDENT: Key = { label: '⇤', action: { kind: 'outdent' } };
 export const CURSOR: Key = { label: '✥', name: 'Cursor', action: { kind: 'cursor' } };
+export const STEPS: Readonly<Record<StepDirection, Key>> = {
+	left: { label: '←', name: 'Left', action: { kind: 'step', direction: 'left' } },
+	right: { label: '→', name: 'Right', action: { kind: 'step', direction: 'right' } },
+	up: { label: '↑', name: 'Up', action: { kind: 'step', direction: 'up' } },
+	down: { label: '↓', name: 'Down', action: { kind: 'step', direction: 'down' } },
+};
 
 const slot = (main: Key, ...more: (Key | string)[]): Slot => ({ main, more: more.map((k) => (typeof k === 'string' ? textKey(k) : k)) });
 
-/** The slots a device starts with (user's choice 2026-12-03; the cursor key added the same day) */
+/** The slots a device starts with (user's choice 2026-12-03; the ← → keys the same day. The cursor key
+ * ({cursor}) is only offered in the settings: iOS's space bar trackpad does the same) */
 export const DEFAULT_SLOTS: readonly Slot[] = [
 	slot(INDENT, OUTDENT),
 	slot(textKey('#'), '@', '%', '"', "'", '&'),
@@ -41,13 +52,15 @@ export const DEFAULT_SLOTS: readonly Slot[] = [
 	slot(textKey('.'), ':', ';', '!', '?', '/'),
 	slot(textKey('<'), '>', '=', '+'),
 	slot(textKey('*'), '**', '_', '^'),
-	slot(CURSOR),
+	slot(STEPS.left),
+	slot(STEPS.right),
 ];
 
 /**
  * A slot as the user writes it in the settings: its keys separated by spaces, the first being the
  * main key. A key with spaces in it is put in double quotes ("- [ ] "); {tab} and {shift-tab} are the
- * indent and outdent actions, {cursor} the cursor key. Empty or nothing usable: null.
+ * indent and outdent actions, {left} {right} {up} {down} move the cursor one step, {cursor} is the
+ * cursor key. Empty or nothing usable: null.
  */
 export function parseSlot(text: string): Slot | null {
 	const keys: Key[] = [];
@@ -56,6 +69,7 @@ export function parseSlot(text: string): Slot | null {
 		if (m[2] === '{tab}') keys.push(INDENT);
 		else if (m[2] === '{shift-tab}') keys.push(OUTDENT);
 		else if (m[2] === '{cursor}') keys.push(CURSOR);
+		else if (m[2] && /^\{(left|right|up|down)\}$/.test(m[2])) keys.push(STEPS[m[2].slice(1, -1) as StepDirection]);
 		else keys.push(textKey(token));
 	}
 	const [main, ...more] = keys;
@@ -66,6 +80,7 @@ function keyText(key: Key): string {
 	if (key.action.kind === 'indent') return '{tab}';
 	if (key.action.kind === 'outdent') return '{shift-tab}';
 	if (key.action.kind === 'cursor') return '{cursor}';
+	if (key.action.kind === 'step') return `{${key.action.direction}}`;
 	const text = key.action.text;
 	return /\s/.test(text) || (text.length > 1 && text.startsWith('"')) ? `"${text}"` : text;
 }
