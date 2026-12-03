@@ -142,3 +142,16 @@ test('a change from elsewhere merges into the open note', async ({ page }) => {
 	await expect.poll(async () => (await stored(page)).notes[0]!.text).toBe('LINE ONE\nline two\nline three');
 	await expect(editor(page)).toHaveText('LINE ONEline twoline three');
 });
+
+test('the note and folder menus close with their ×', async ({ page }) => {
+	await writeNote(page, 'Some note');
+	await row(page, 'Some note').click();
+	await page.getByRole('button', { name: 'Note actions' }).click();
+	const menu = page.getByRole('dialog', { name: 'Note' });
+	await menu.getByRole('button', { name: 'Close' }).click();
+	await expect(menu).toBeHidden();
+	await page.getByRole('button', { name: 'Back' }).click();
+	await page.getByRole('button', { name: 'Folder actions' }).click();
+	await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByRole('dialog', { name: 'Notes' })).toBeHidden();
+});

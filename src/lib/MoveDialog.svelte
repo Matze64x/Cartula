@@ -39,7 +39,7 @@
 	});
 </script>
 
-<Modal title={`Move ${what} to`} {onclose}>
+<Modal title={`Move ${what} to`} closeButton {onclose}>
 	<ul class="folders">
 		<li><button type="button" disabled={current === null} onclick={() => onmove(null)}>Top</button></li>
 		{#each rows as r (r.folder.id)}

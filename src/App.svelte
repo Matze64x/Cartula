@@ -384,7 +384,7 @@
 </Notices>
 
 {#if menu === 'note'}
-	<Modal title="Note" onclose={() => (menu = null)}>
+	<Modal title="Note" closeButton onclose={() => (menu = null)}>
 		<div class="menu">
 			<button type="button" disabled={!openNoteId && !editor?.openId()} onclick={() => void noteAction('rename-note')}>Rename…</button>
 			<button type="button" onclick={() => void noteAction('move-note')}>Move to…</button>
@@ -392,7 +392,7 @@
 		</div>
 	</Modal>
 {:else if menu === 'folder'}
-	<Modal title={currentFolder ? currentFolder.name : 'Notes'} onclose={() => (menu = null)}>
+	<Modal title={currentFolder ? currentFolder.name : 'Notes'} closeButton onclose={() => (menu = null)}>
 		<div class="menu">
 			<button
 				type="button"
@@ -447,7 +447,7 @@
 {:else if ask?.kind === 'delete-folder'}
 	{@const id = ask.id}
 	{@const f = findFolder(data, id)}
-	<Modal title="Delete folder?" onclose={() => (ask = null)}>
+	<Modal title="Delete folder?" closeButton onclose={() => (ask = null)}>
 		<p>“{f?.name}” and everything in it will be deleted. You can undo it right afterwards.</p>
 		<div class="buttons">
 			<button type="button" onclick={() => (ask = null)}>Cancel</button>
