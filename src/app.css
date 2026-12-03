@@ -13,6 +13,7 @@
 	--accent-text: #000000;
 	--accent-soft: rgb(50 191 255 / 0.18);
 	--focus: #32bfff;
+	--positive: #b8f53b;
 	--negative: #ff4d4d;
 	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
 	/* the editor's own */
@@ -36,6 +37,7 @@
 	--accent-text: #ffffff;
 	--accent-soft: rgb(0 157 228 / 0.14);
 	--focus: #0086c3;
+	--positive: #15803d;
 	--negative: #d01c1c;
 	--editor-selection: #c1c4cf;
 	--keybar-bg: #d1d4da;
