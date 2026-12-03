@@ -114,14 +114,15 @@ test('deleting a folder with notes asks first, and can be undone', async ({ page
 test('Markdown is styled in place, after the neovim colors', async ({ page }) => {
 	await page.getByRole('button', { name: 'New note' }).click();
 	await page.keyboard.insertText('# One\n## Two\n- [ ] open\n- [x] done\n*it* **bold** `code`');
-	const color = (text: string) => editor(page).getByText(text, { exact: true }).first().evaluate((el) => getComputedStyle(el).color);
-	expect(await color('# One')).toBe('rgb(0, 255, 0)');
-	expect(await color('## Two')).toBe('rgb(255, 0, 255)');
-	expect(await color('[ ]')).toBe('rgb(255, 0, 0)');
-	expect(await color('[x]')).toBe('rgb(0, 255, 0)');
-	expect(await color('*it*')).toBe('rgb(255, 255, 0)');
-	expect(await color('**bold**')).toBe('rgb(255, 0, 0)');
-	expect(await color('`code`')).toBe('rgb(255, 136, 0)');
+	// (the highlighting comes a moment after the text: wait for it)
+	const color = (text: string) => expect.poll(() => editor(page).getByText(text, { exact: true }).first().evaluate((el) => getComputedStyle(el).color));
+	await color('# One').toBe('rgb(0, 255, 0)');
+	await color('## Two').toBe('rgb(255, 0, 255)');
+	await color('[ ]').toBe('rgb(255, 0, 0)');
+	await color('[x]').toBe('rgb(0, 255, 0)');
+	await color('*it*').toBe('rgb(255, 255, 0)');
+	await color('**bold**').toBe('rgb(255, 0, 0)');
+	await color('`code`').toBe('rgb(255, 136, 0)');
 });
 
 test('a change from elsewhere merges into the open note', async ({ page }) => {
