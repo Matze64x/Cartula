@@ -145,6 +145,7 @@
 	{#snippet row(i)}
 		<div
 			class="row"
+			class:tree-guides={!!expanded}
 			style:--depth={i.depth}
 			role="presentation"
 			onpointerdown={(e) => holdStart(e, i)}

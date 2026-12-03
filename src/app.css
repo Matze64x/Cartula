@@ -43,3 +43,21 @@
 	--key-pressed: #b5bac3;
 	--key-hide-bg: #e4e7eb;
 }
+
+/* Tree view: a thin line under each open folder's ▸, down past what's in it (one per level). An element
+   with --depth (how deep its row is) and --indent (where depth 0's chevron starts) gets them. */
+.tree-guides {
+	--guide-step: 1.25rem;
+	background-image: repeating-linear-gradient(
+		to right,
+		transparent 0 0.35rem,
+		var(--guide) 0.35rem calc(0.35rem + 1.5px),
+		transparent calc(0.35rem + 1.5px) var(--guide-step)
+	);
+	background-position: var(--indent, 1rem) 0;
+	background-size: calc(var(--depth, 0) * var(--guide-step)) 100%;
+	background-repeat: no-repeat;
+}
+:root {
+	--guide: color-mix(in srgb, var(--muted) 45%, transparent);
+}

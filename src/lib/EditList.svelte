@@ -61,9 +61,8 @@
 <ul class="list" aria-label="Select notes and folders">
 	{#each rows as { entry: e, depth, open }, i (keyOf(refOf(e)))}
 		{@const k = keyOf(refOf(e))}
-		<li class="row" style:--depth={depth}>
+		<li class="row" class:tree-guides={!!expanded} style:--depth={depth}>
 			<label class="pick">
-				<input type="checkbox" checked={selected.has(k)} onchange={() => toggle(e)} aria-label="Select {nameOf(e)}" />
 				{#if e.kind === 'folder'}
 					{#if expanded}
 						<button type="button" class="chevron" class:open aria-label="{open ? 'Close' : 'Open'} {nameOf(e)}" onclick={(ev) => (ev.preventDefault(), ontoggle(e.folder.id))}>▸</button>
@@ -71,6 +70,8 @@
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
 				{/if}
 				<span class="name">{nameOf(e)}</span>
+				<!-- (on the right: the left side lines up with the list, tree lines included) -->
+				<input type="checkbox" checked={selected.has(k)} onchange={() => toggle(e)} aria-label="Select {nameOf(e)}" />
 			</label>
 			{#if custom}
 				<button type="button" class="step" aria-label="Move {nameOf(e)} up" disabled={!canStep(i, -1)} onclick={() => onstep(refOf(e), -1)}>↑</button>
@@ -102,19 +103,21 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding: 0.5rem 0 0.5rem calc(1rem + var(--depth, 0) * 1.25rem);
+		padding: 0.5rem 0.5rem 0.5rem calc(1rem + var(--depth, 0) * 1.25rem);
 		min-height: var(--tap);
 	}
 	.pick input {
 		width: 1.3rem;
 		height: 1.3rem;
 		flex: none;
+		margin-left: auto;
 	}
 	.chevron {
 		flex: none;
+		width: 0.8rem;
 		border: none;
 		background: none;
-		padding: 0.25rem;
+		padding: 0;
 		color: var(--muted);
 		transition: transform 0.1s;
 	}

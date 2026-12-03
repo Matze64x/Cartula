@@ -255,7 +255,7 @@
 		ask = { kind: `${action}-${ref.kind}`, id: ref.id } as Ask;
 	}
 
-	// ------------------------------------------------------------------ Edit mode: select, move, delete, drag
+	// ------------------------------------------------------------------ Edit mode: select, move, delete, reorder
 
 	/** The list is in Edit mode */
 	let organizing = $state(false);
@@ -490,7 +490,7 @@
 
 {#if organizing && !editing}
 	<div class="picked-bar">
-		<span class="count">{pickedRefs.length === 0 ? 'Select, or drag by ≡' : `${pickedRefs.length} selected`}</span>
+		<span class="count">{pickedRefs.length === 0 ? 'Select notes and folders' : `${pickedRefs.length} selected`}</span>
 		<button disabled={pickedRefs.length === 0} onclick={() => (ask = { kind: 'move-picked' })}>Move to…</button>
 		<button class="danger" disabled={pickedRefs.length === 0} onclick={deletePicked}>Delete</button>
 	</div>

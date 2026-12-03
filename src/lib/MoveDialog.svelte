@@ -68,7 +68,7 @@
 	<ul class="rows" aria-label="Folders and notes">
 		{#each rows as { entry: e, depth, open: isOpen } (`${e.kind}${refOf(e).id}`)}
 			{@const id = refOf(e).id}
-			<li style:--depth={depth}>
+			<li style:--depth={depth} class:tree-guides={tree} style:--indent="0rem">
 				{#if e.kind === 'folder'}
 					{@const no = blocked(id)}
 					<div class="row folder" class:chosen={tree && chosen === id}>
