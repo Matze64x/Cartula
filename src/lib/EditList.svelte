@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+	import { ICONS } from './icons';
 	import { tick } from 'svelte';
 	import { ARRANGED, listRows, noteTitle, refOf, stepTarget, type CartulaData, type Entry, type Id, type Sorting } from '../core';
 
@@ -82,7 +83,7 @@
 			<label class="pick">
 				{#if e.kind === 'folder'}
 					<button type="button" class="chevron" class:open={isOpen} aria-label="{isOpen ? 'Close' : 'Open'} {nameOf(e)}" onclick={(ev) => (ev.preventDefault(), toggleOpen(e.folder.id))}>▸</button>
-					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.folder} /></svg>
 				{/if}
 				<span class="name">{nameOf(e)}</span>
 				<!-- (on the right: the left side lines up with the list, tree lines included) -->

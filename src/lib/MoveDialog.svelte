@@ -5,6 +5,7 @@
 	moved folder) can't be chosen.
 -->
 <script lang="ts">
+	import { ICONS } from './icons';
 	import { Modal } from 'keel/ui';
 	import { findFolder, isInside, listRows, noteTitle, refOf, type CartulaData, type EntryRef, type Id, type Sorting } from '../core';
 	import Breadcrumb from './Breadcrumb.svelte';
@@ -76,7 +77,7 @@
 							<button type="button" class="chevron" class:open={isOpen} aria-label="{isOpen ? 'Close' : 'Open'} {e.folder.name}" onclick={() => toggle(id)}>▸</button>
 						{/if}
 						<button type="button" class="name" disabled={no} aria-pressed={tree ? chosen === id : undefined} onclick={() => (tree ? (chosen = id) : (at = id))}>
-							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
+							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.folder} /></svg>
 							{e.folder.name}{#if movingKeys.has(`folder${id}`)}<span class="muted"> (moving)</span>{/if}
 						</button>
 					</div>

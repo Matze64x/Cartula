@@ -8,6 +8,7 @@
 	handled with pointer events, and the touch's default (focus, text selection) is stopped.
 -->
 <script lang="ts">
+	import { ICONS } from '../icons';
 	import { onDestroy } from 'svelte';
 	import { stopTouchDefaults } from 'keel/ui';
 	import type { Key, KeyAction, Slot } from './keys';
@@ -188,7 +189,7 @@
 	</div>
 	<button type="button" tabindex="-1" class="key hide" aria-label="Hide keyboard" onpointerup={() => onhide()}>
 		<svg viewBox="0 0 24 24" aria-hidden="true"
-			><path fill="currentColor" d="M20 3H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2M11 6h2v2h-2zm0 3h2v2h-2zM8 6h2v2H8zm0 3h2v2H8zm-1 2H5V9h2zm0-3H5V6h2zm9 4H8v-1h8zm0-3h-2V9h2zm0-3h-2V6h2zm3 3h-2V9h2zm0-3h-2V6h2zm-7 15 4-4H8z" /></svg
+			><path fill="currentColor" fill-rule="evenodd" d={ICONS.hideKeyboard} /></svg
 		>
 	</button>
 	{#if menu}

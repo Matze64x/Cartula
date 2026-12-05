@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ICONS } from './lib/icons';
 	import { flushSync, tick } from 'svelte';
 	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, UndoImportNotice, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
@@ -428,7 +429,7 @@
 
 {#snippet more()}
 	<button class="icon" aria-label="Note actions" disabled={busy} onclick={() => (menu = 'note')}>
-		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.more} /></svg>
 	</button>
 {/snippet}
 {#snippet notebar()}
@@ -440,15 +441,15 @@
 <!-- next to the search field (in Edit mode, where it was: Done in Edit's place) -->
 {#snippet listTools()}
 	<button class="tool" aria-label="Sort and view" title="Sort and view" disabled={busy} onclick={() => (menu = 'folder')}>
-		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3zm0 5h12v2H3zm0 5h6v2H3z" /></svg>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.sort} /></svg>
 	</button>
 	{#if organizing}
 		<button class="tool primary" aria-label="Done" title="Done" onclick={() => organize(false)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" /></svg>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.check} /></svg>
 		</button>
 	{:else}
 		<button class="tool" aria-label="Edit" title="Edit: select, reorder, move, delete" disabled={busy} onclick={() => organize(true)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 7h-9v2h9zm0 8h-9v2h9zM5.54 11 2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41z" /></svg>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.edit} /></svg>
 		</button>
 	{/if}
 {/snippet}
@@ -510,12 +511,12 @@
 	<div class="adds" style:--lift="{noticesHeight}px">
 		<button class="add" aria-label="New folder" onclick={() => (ask = { kind: 'new-folder' })}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8zm5 6h2v3h3v2h-3v3h-2v-3h-3v-2h3z" /></svg
+				><path fill="currentColor" fill-rule="evenodd" d={ICONS.newFolder} /></svg
 			>
 		</button>
 		<!-- (onpointerdown would be earlier, but a click is what iOS counts as the tap that may show the keyboard) -->
 		<button class="add primary" aria-label="New note" title="n" onclick={() => newNote()}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.plus} /></svg>
 		</button>
 	</div>
 {/if}

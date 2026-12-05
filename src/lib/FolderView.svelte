@@ -4,6 +4,7 @@
 	(`onaction`). The search field finds notes in all folders by their title and text.
 -->
 <script lang="ts">
+	import { ICONS } from './icons';
 	import type { Snippet } from 'svelte';
 	import { EmptyState, SelectableList, touchFirst } from 'keel/ui';
 	import { folderPath, listRows, noteTitle, type CartulaData, type EntryRef, type Folder, type Id, type Note, type Sorting } from '../core';
@@ -169,7 +170,7 @@
 			{#if i.kind === 'folder'}
 				<div class="main folder">
 					{#if expanded}<span class="chevron" class:open={i.open} aria-hidden="true">▸</span>{/if}
-					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" /></svg>
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.folder} /></svg>
 					<span class="name">{i.folder.name}</span>
 					<span class="meta">{i.count}</span>
 				</div>
@@ -184,7 +185,7 @@
 				</div>
 			{/if}
 			<button type="button" class="more" tabindex="-1" aria-label="Actions for {i.kind === 'folder' ? i.folder.name : i.title}" onclick={(e) => menuButton(e, i)}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /></svg>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.more} /></svg>
 			</button>
 		</div>
 	{/snippet}

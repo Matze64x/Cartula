@@ -1,5 +1,6 @@
 <!-- Where the list is: ‹ (up one folder) and the path from the top, each part tappable. Not at the top. -->
 <script lang="ts">
+	import { ICONS } from './icons';
 	import { folderPath, type CartulaData, type Id } from '../core';
 
 	let { data, folder, onopen }: { data: CartulaData; folder: Id | null; onopen: (folder: Id | null) => void } = $props();
@@ -10,7 +11,7 @@
 {#if path.length > 0}
 	<nav class="crumbs" aria-label="Folder path">
 		<button type="button" class="up" aria-label="Back" title="Esc" onclick={() => onopen(path.at(-2)?.id ?? null)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z" /></svg>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={ICONS.back} /></svg>
 		</button>
 		<ol>
 			<li><button type="button" class="part" onclick={() => onopen(null)}>Cartula</button></li>
