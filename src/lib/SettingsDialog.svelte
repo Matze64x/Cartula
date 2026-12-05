@@ -3,7 +3,7 @@
 	the data file) and the devices it syncs with. Changes apply at once.
 -->
 <script lang="ts">
-	import { attempt, displayKeys, Modal, notices, Segmented, ThemeSetting, touchFirst, type ThemeChoice } from 'keel/ui';
+	import { attempt, displayKeys, Modal, notices, OpenSourceLicenses, Segmented, ThemeSetting, touchFirst, type ThemeChoice } from 'keel/ui';
 	import KeyboardDialog from './keyboard/KeyboardDialog.svelte';
 	import ColorsDialog from './ColorsDialog.svelte';
 	import { shownTheme } from './theme';
@@ -142,7 +142,7 @@
 			{/if}
 		{/if}
 		<!-- (copy() must start right in the tap: Safari allows the clipboard only then) -->
-		<div class="row"><button type="button" onclick={async () => ((await log.copy()) ? notices.info('Log copied. Paste it into a message.') : notices.error('Can’t copy the log here.'))}>Copy log</button></div>
+		<div class="row"><button type="button" onclick={async () => ((await log.copy()) ? notices.info('Log copied. Paste it into a message.') : notices.error('Can’t copy the log here.'))}>Copy log</button><OpenSourceLicenses /></div>
 		<div class="buttons"><button type="button" class="primary" onclick={onclose}>Done</button></div>
 	</div>
 </Modal>

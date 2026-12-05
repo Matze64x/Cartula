@@ -79,3 +79,13 @@ test('the log is stored under its literal key', async ({ page }) => {
 	);
 	expect((stored as { entries: { message: string }[] }).entries.map((e) => e.message)).toContain('Stored');
 });
+
+test('Settings → "Open-source licenses" shows the third-party notices', async ({ page }) => {
+	await page.goto('/');
+	await waitForApp(page);
+	const settings = await openSettings(page);
+	await settings.getByRole('button', { name: 'Open-source licenses' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Open-source licenses' });
+	await expect(dialog).toContainText('Third-party software in Cartula');
+	await expect(dialog).toContainText('node-diff3');
+});
