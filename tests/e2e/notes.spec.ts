@@ -172,3 +172,16 @@ test('the path below the search: back one folder, or straight to any folder on t
 	await expect(path).toHaveCount(0);
 	await expect(row(page, 'Outer')).toBeVisible();
 });
+
+test('Enter continues a list (an empty item ends it), Backspace removes a marker', async ({ page }) => {
+	await addNote(page).click();
+	await expect(editor(page)).toBeFocused();
+	// (the second Enter on the empty item takes its marker away instead of adding a line)
+	await page.keyboard.type('Shopping\n- milk\nbread\n\nDone');
+	await expect.poll(async () => (await stored(page)).notes[0]?.text).toBe('Shopping\n- milk\n- bread\nDone');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('1. one\n');
+	await page.keyboard.press('Backspace');
+	await page.keyboard.type('x');
+	await expect.poll(async () => (await stored(page)).notes[0]?.text).toBe('Shopping\n- milk\n- bread\nDone\n1. one\nx');
+});

@@ -5,12 +5,12 @@
  * shown is exactly what's in the file.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, Language, LanguageSupport, syntaxHighlighting } from '@codemirror/language';
+import { defineLanguageFacet, HighlightStyle, Language, LanguageSupport, syntaxHighlighting } from '@codemirror/language';
 import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, keymap, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { styleTags, Tag, tags as t } from '@lezer/highlight';
-import type { MarkdownParser } from '@lezer/markdown';
+import { Emoji, GFM, parser, Subscript, Superscript } from '@lezer/markdown';
+import { markupKeymap } from './markdown-keys';
 
 /** The markers that are colored on their own (in Markdown's styles they're one with the other marks) */
 const listMark = Tag.define();
@@ -78,27 +78,34 @@ const theme = EditorView.theme(
 );
 
 /**
- * Markdown (with GitHub's tables, task lists, strikethrough), its markers retagged for coloring.
- * (Not `markdown()`: it brings HTML, CSS and JavaScript for embedded code, half a megabyte.)
+ * Markdown (with GitHub's tables, task lists, strikethrough; and sub-/superscript and emoji, as
+ * lang-markdown had it), straight from the Lezer parser, its markers retagged for coloring. (No
+ * @codemirror/lang-markdown: its `markdown()` brings HTML, CSS and JavaScript for embedded code.)
  */
 const language = new LanguageSupport(
 	new Language(
-		markdownLanguage.data,
-		(markdownLanguage.parser as MarkdownParser).configure({
-			props: [
-				styleTags({
-					ListMark: listMark,
-					TaskMarker: taskMark,
-					QuoteMark: quoteMark,
-					CodeMark: codeMark,
-				}),
-			],
-		}),
+		defineLanguageFacet(),
+		parser.configure([
+			GFM,
+			Subscript,
+			Superscript,
+			Emoji,
+			{
+				props: [
+					styleTags({
+						ListMark: listMark,
+						TaskMarker: taskMark,
+						QuoteMark: quoteMark,
+						CodeMark: codeMark,
+					}),
+				],
+			},
+		]),
 		[],
 		'markdown',
 	),
-	// (Enter continues a list or quote, Backspace removes its marker)
-	[Prec.high(keymap.of(markdownKeymap))],
+	// (Enter continues a list or quote, Backspace removes its markup: markdown-keys.ts)
+	[Prec.high(keymap.of(markupKeymap))],
 );
 
 /** Everything but the document: one per note (each keeps its own undo history) */
@@ -117,4 +124,4 @@ export function editorExtensions(onchange: (update: ViewUpdate) => void, extra: 
 	];
 }
 
-export { EditorState, EditorView };
+export { EditorState, EditorView, language as markdownSupport };
