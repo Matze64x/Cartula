@@ -1,18 +1,16 @@
 <!--
-	Importing, exporting and clearing the data, preferences of this device (stored in the browser, not in
-	the data file) and the devices it syncs with. Changes apply at once.
+	Settings: Keel's dialog (keel/settings: Appearance, Devices, Data, App in the order every app shares)
+	with Cartula's own: Editor colors… under Appearance, and Keyboard on touch screens. Their dialogs
+	open next to Keel's, not inside it. Changes apply at once.
 -->
 <script lang="ts">
-	import { attempt, displayKeys, Modal, ThemeSetting, touchFirst, type ThemeChoice } from 'keel/ui';
-	import { AppSection } from 'keel/settings';
+	import { touchFirst, type ThemeChoice } from 'keel/ui';
+	import { SettingsDialog, SettingsSection } from 'keel/settings';
 	import KeyboardDialog from './keyboard/KeyboardDialog.svelte';
 	import ColorsDialog from './ColorsDialog.svelte';
 	import { shownTheme } from './theme';
-	import { dataLocation, isDesktop } from 'keel/desktop';
-	import { files } from './desktop';
 	import { settings } from './settings.svelte';
 	import { updates } from './updates.svelte';
-	import { Devices } from 'keel/sync';
 	import type { CartulaSync } from './sync';
 	import type { Workspace } from './workspace.svelte';
 
@@ -36,85 +34,37 @@
 		 * (browsers allow a file chooser or download only directly after one) */
 		onimport: () => void;
 		onexport: () => void;
-		/** Deletes the data on this device (asked here first); closes the dialog */
+		/** Deletes the data on this device (Keel asked first); closes the dialog */
 		onclear: () => void;
 		onclose: () => void;
 	} = $props();
-	const location = isDesktop ? dataLocation().catch(() => null) : null;
-	let confirmingClear = $state(false);
 	let keyboardOpen = $state(false);
 	let colorsOpen = $state(false);
-	/** Why choosing the backup file failed (shown here: a notice would be behind the dialog) */
-	let failure = $state<string | null>(null);
-
-	async function chooseBackup() {
-		failure = null;
-		await attempt(
-			(text) => (failure = text),
-			async () => {
-				const path = await files.chooseFileToSave('Back up to', settings.backupPath ?? (await files.suggestedBackupPath()));
-				if (path) await workspace.setBackupPath(path);
-			},
-		);
-	}
 </script>
 
-<Modal title="Settings" {onclose}>
-	<div class="settings">
-		<h3>Appearance</h3>
-		<ThemeSetting bind:value={() => settings.theme, (v: ThemeChoice) => (settings.theme = v)} />
+<SettingsDialog
+	bind:theme={() => settings.theme, (v: ThemeChoice) => (settings.theme = v)}
+	{workspace}
+	{sync}
+	{updates}
+	{busy}
+	{loadFailed}
+	clears="all notes and folders"
+	{onimport}
+	{onexport}
+	{onclear}
+	{onclose}
+>
+	{#snippet appearance()}
 		<div class="row"><button type="button" onclick={() => (colorsOpen = true)}>Editor colors…</button></div>
-		<hr />
-		{#if touchFirst}
-			<h3>Keyboard</h3>
+	{/snippet}
+	{#if touchFirst}
+		<SettingsSection title="Keyboard">
 			<div class="row"><button type="button" onclick={() => (keyboardOpen = true)}>Keyboard keys…</button></div>
-			<p class="muted file">The keys on top of the keyboard. On this device only.</p>
-			<hr />
-		{/if}
-		<Devices {sync} />
-		<hr />
-		<h3>Data</h3>
-		<div class="button-row">
-			<button type="button" disabled={busy} title={displayKeys('Mod+o')} onclick={onimport}>Import</button>
-			<button type="button" disabled={busy} title={displayKeys('Mod+s')} onclick={onexport}>Export</button>
-			<button type="button" class="danger" disabled={(busy && !loadFailed) || sync.enabled} onclick={() => (confirmingClear = true)}>Clear data…</button>
-		</div>
-		{#if sync.enabled}<p class="muted file">To clear the data, turn off sync first.</p>{/if}
-		{#if workspace.fileName}<p class="muted file">Last file: <span class="name">{workspace.fileName}</span></p>{/if}
-		{#if isDesktop}
-			<h4>Backup file</h4>
-			<div class="backup">
-				{#if settings.backupPath}
-					<code class="path">{settings.backupPath}</code>
-					<div class="row">
-						<button type="button" onclick={() => void chooseBackup()}>Change…</button>
-						<button type="button" onclick={() => void workspace.setBackupPath(null)}>Turn off</button>
-					</div>
-				{:else}
-					<div class="row"><button type="button" onclick={() => void chooseBackup()}>Choose…</button></div>
-				{/if}
-				{#if failure ?? workspace.backupError}<p class="error" role="alert">{failure ?? workspace.backupError}</p>{/if}
-				<p class="muted">
-					Updated a few seconds after each change. To restore it, import it.
-				</p>
-			</div>
-		{/if}
-		{#if location}
-			{#await location then where}
-				{#if where}
-					<p class="muted where">
-						{where.portable ? 'Data folder (portable):' : 'Data folder:'}
-						<code>{where.path}</code>
-					</p>
-				{/if}
-			{/await}
-		{/if}
-		<hr />
-		<h3>App</h3>
-		<AppSection {updates} />
-		<div class="buttons"><button type="button" class="primary" onclick={onclose}>Done</button></div>
-	</div>
-</Modal>
+			<p class="muted note">The keys on top of the keyboard. On this device only.</p>
+		</SettingsSection>
+	{/if}
+</SettingsDialog>
 
 {#if colorsOpen}
 	<ColorsDialog theme={shownTheme()} onclose={() => (colorsOpen = false)} />
@@ -124,75 +74,9 @@
 	<KeyboardDialog onclose={() => (keyboardOpen = false)} />
 {/if}
 
-{#if confirmingClear}
-	<Modal title="Clear data?" compact onclose={() => (confirmingClear = false)}>
-		<p class="ask">Deletes all notes and folders on this device. Other devices keep theirs{isDesktop && settings.backupPath ? ', and so does the backup file' : ''}. Export first to keep a copy.</p>
-		<div class="buttons">
-			<button type="button" onclick={() => (confirmingClear = false)}>Cancel</button>
-			<button type="button" class="primary danger" onclick={onclear}>Clear data</button>
-		</div>
-	</Modal>
-{/if}
-
 <style>
-	.settings {
-		display: grid;
-		gap: 0.5rem;
-	}
-	.muted {
-		color: var(--muted);
-	}
-	.muted {
-		font-size: 0.85rem;
-		margin: 0.5rem 0 0;
-	}
-	h3 {
-		margin: 0;
-		font-size: 1.1rem;
-	}
-	h4 {
-		margin: 0.75rem 0 0;
-		font-size: 1rem;
-	}
-	.file {
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-	.backup {
-		display: grid;
-		gap: 0.5rem;
-	}
 	.row {
 		display: flex;
 		gap: 0.5rem;
-	}
-	.path,
-	.where code {
-		/* (copyable, unlike the rest of the app) */
-		-webkit-user-select: all;
-		user-select: all;
-		overflow-wrap: anywhere;
-	}
-	.error {
-		color: var(--negative);
-		margin: 0;
-	}
-	hr {
-		width: 100%;
-		margin: 0.75rem 0 0.25rem;
-		border: none;
-		border-top: 1px solid var(--border);
-	}
-	.where code {
-		overflow-wrap: anywhere;
-	}
-	.buttons {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 0.5rem;
-	}
-	.ask {
-		margin: 0;
 	}
 </style>
