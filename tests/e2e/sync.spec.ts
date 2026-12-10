@@ -83,6 +83,13 @@ async function importFixture(page: Page) {
 	await expect(row(page, 'Shopping')).toBeVisible();
 }
 
+/** The sync manager's unrelated data set for a device, if any */
+const unrelated = (page: Page, peer: string) =>
+	page.evaluate((peer) => (window as never as { __managers: { unrelated: Record<string, unknown> }[] }).__managers.at(-1)!.unrelated[peer] ?? null, peer);
+
+/** The workspace's data set */
+const dataset = (page: Page) => page.evaluate(() => (window as never as { __cartulaTest: { workspace: { dataset: { id: string; name: string } | null } } }).__cartulaTest.workspace.dataset);
+
 const texts = async (page: Page) => (await stored(page)).notes.map((n) => n.text).sort();
 
 /** Restarts both (they're apart until connected again) */
@@ -114,10 +121,21 @@ test('two devices sync notes and folders both ways, and keep their base across r
 	await importFixture(pc.page);
 	await writeNote(phone.page, 'From the phone');
 	await connect(pc, phone);
+
+	// both have data and never synced: their data sets aren't related, nothing is merged until the
+	// user chooses to combine them (on either device; here the phone)
+	await expect.poll(() => unrelated(pc.page, 'phone-1')).toEqual({ theirs: { id: expect.any(String), name: 'phone-1', renamedAt: 0 }, mine: { id: expect.any(String), name: 'pc-1', renamedAt: 0 } });
+	await expect.poll(() => unrelated(phone.page, 'pc-1')).not.toBe(null);
+	expect(await texts(pc.page)).toHaveLength(3);
+	expect(await texts(phone.page)).toEqual(['From the phone']);
+	await phone.page.evaluate(() => (window as never as { __managers: { combine(id: string): void }[] }).__managers.at(-1)!.combine('pc-1'));
+
 	await expect(row(pc.page, 'From the phone')).toBeVisible();
 	await expect(row(phone.page, 'Shopping')).toBeVisible();
 	await expect(row(phone.page, 'Work')).toBeVisible();
 	await expect(phone.page.getByRole('status')).toContainText('Synced with pc-1');
+	// one data set now
+	await expect.poll(async () => (await dataset(phone.page))?.id).toBe((await dataset(pc.page))!.id);
 
 	// typing on the phone reaches the PC, also into the open note there
 	await row(pc.page, 'From the phone').click();
@@ -169,6 +187,54 @@ test('clearing the data on one device deletes nothing elsewhere: the next sync b
 	await connect(pc, phone);
 	await expect(row(phone.page, 'Shopping')).toBeVisible();
 	await expect.poll(() => texts(phone.page)).toEqual(await texts(pc.page));
+
+	await pcContext.close();
+	await phoneContext.close();
+});
+
+test('two devices that synced before data sets existed keep syncing without asking, and get one', async ({ browser }) => {
+	const pcContext = await browser.newContext();
+	const phoneContext = await browser.newContext();
+	const pc = await openDevice(pcContext, 'pc-1', 'pc');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await importFixture(pc.page);
+	await connect(pc, phone);
+	await expect(row(phone.page, 'Shopping')).toBeVisible();
+
+	// as an older version stored it: the workspace without a data set, the bases kept
+	for (const d of [pc, phone]) {
+		await d.page.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open('keyval-store');
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const store = db.transaction('keyval', 'readwrite').objectStore('keyval');
+			const head = await new Promise<Record<string, unknown>>((resolve) => (store.get('cartula-workspace-v1').onsuccess = (e) => resolve((e.target as IDBRequest).result)));
+			if (!('dataset' in head)) throw new Error('no data set stored');
+			delete head['dataset'];
+			await new Promise((resolve) => (store.put(head, 'cartula-workspace-v1').onsuccess = resolve));
+			db.close();
+		});
+	}
+	await restart(pc, phone);
+	expect(await dataset(pc.page)).toBe(null);
+	expect(await dataset(phone.page)).toBe(null);
+
+	// both have data, and both changed it: they synced before, so they merge without asking
+	await writeNote(pc.page, 'New on the PC');
+	await writeNote(phone.page, 'New on the phone');
+	await connect(pc, phone);
+	await expect(row(pc.page, 'New on the phone')).toBeVisible();
+	await expect(row(phone.page, 'New on the PC')).toBeVisible();
+	await expect.poll(() => texts(phone.page)).toEqual(await texts(pc.page));
+	expect(await unrelated(pc.page, 'phone-1')).toBe(null);
+	// and from now on they have one data set, also after a restart
+	await expect.poll(async () => (await dataset(phone.page))?.id).toBe((await dataset(pc.page))?.id);
+	const id = (await dataset(pc.page))!.id;
+	await restart(pc, phone);
+	expect((await dataset(pc.page))?.id).toBe(id);
+	expect((await dataset(phone.page))?.id).toBe(id);
 
 	await pcContext.close();
 	await phoneContext.close();
