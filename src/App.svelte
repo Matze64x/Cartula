@@ -18,6 +18,7 @@
 	import { makeSync, SYNC_NAMES } from './lib/sync';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
+	import { keelSettings } from './lib/keel-settings';
 	import { applyColors, colorsFor, shownTheme } from './lib/theme';
 	import { addFolder, ARRANGED, isInside, stepEntry, type EntryRef, type SortBy, deleteFolder, deleteNote, findFolder, findNote, moveFolder, moveNote, noteTitle, renameFolder, renameNote, syncFormat, type Id } from './core';
 
@@ -27,10 +28,13 @@
 	// end-to-end tests reach the app and drive the sync through this (dev and e2e builds only)
 	if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __cartulaTest: { workspace, SyncManager, notices, sync, format: syncFormat, names: SYNC_NAMES, log } });
 
+	// Keel's settings (desktop: keel-settings.json) first: the workspace and updates read them at their start
+	const keelSettingsLoaded = keelSettings.load();
+
 	let loadError = $state<string | null>(null);
 	$effect(() => {
-		const stop = workspace
-			.start()
+		const stop = keelSettingsLoaded
+			.then(() => workspace.start())
 			.then(async (stopWorkspace) => {
 				// syncing starts once the data is loaded
 				const stopSync = await sync.start().catch((e: unknown) => {
@@ -53,7 +57,7 @@
 	$effect(() => {
 		// ("Update" restarts the desktop app without its close handler: the backup is written first;
 		// flushBackup waits for what's typed too, see holdPending below)
-		const stop = updates.start(() => workspace.flushBackup());
+		const stop = keelSettingsLoaded.then(() => updates.start(() => workspace.flushBackup()));
 		return () => void stop.then((f) => f());
 	});
 	// what's typed but not saved yet is saved before the app reloads (update) or the desktop window closes
@@ -526,7 +530,7 @@
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
-	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed}
+	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed}
 		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
 			New version available.
 			{#snippet actions()}

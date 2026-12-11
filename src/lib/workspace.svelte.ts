@@ -24,7 +24,7 @@ import {
 	type UtcSeconds,
 } from '../core';
 import { files } from './desktop';
-import { settings } from './settings.svelte';
+import { keelSettings } from './keel-settings';
 
 export type ImportCandidate = KeelImportCandidate<CartulaData, ImportPlan>;
 
@@ -59,7 +59,7 @@ export class Workspace extends KeelWorkspace<CartulaData, ImportPlan, UtcSeconds
 			now: nowUtcSeconds,
 			defaultFileName: 'cartula.json',
 			files,
-			backupPath: { get: () => settings.backupPath, set: (path) => (settings.backupPath = path) },
+			backupPath: keelSettings.backupPathSetting,
 		});
 	}
 }

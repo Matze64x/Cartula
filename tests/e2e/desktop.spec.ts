@@ -6,7 +6,7 @@
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:window|destroy).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, fileAction, list, row, stored, waitForApp, writeNote, addNote } from './app';
+import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote, addNote } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +25,11 @@ interface Fake {
 	/** The answer to the next "replace?" question */
 	replace: boolean;
 	asked: string[];
+	/** keel-settings.json (null: none yet), and what the app wrote to it */
+	keelSettings: string | null;
+	keelSettingsWrites: string[];
+	/** An installed copy that updates itself (Settings → App then has the Updates choice) */
+	updater: boolean;
 	fire(event: string): void;
 	save(): void;
 }
@@ -45,6 +50,9 @@ async function installFakeTauri(page: Page) {
 				destroyed: false,
 				replace: true,
 				asked: [] as string[],
+				keelSettings: null as string | null,
+				keelSettingsWrites: [] as string[],
+				updater: false,
 				...(stored ? JSON.parse(stored) : {}),
 				fire: (event: string) => listeners.forEach((name, id) => name === event && callbacks[id]?.({ event, id, payload: null })),
 				save: () => sessionStorage.setItem('fake', JSON.stringify(fake)),
@@ -70,6 +78,18 @@ async function installFakeTauri(page: Page) {
 					fake.writes.push(path as string);
 					fake.save();
 				},
+				keel_settings_read: () => fake.keelSettings,
+				keel_settings_write: ({ text }) => {
+					fake.keelSettings = text as string;
+					fake.keelSettingsWrites.push(text as string);
+					fake.save();
+				},
+				updater_status: () => {
+					if (!fake.updater) throw 'unknown command updater_status';
+					return { mode: 'installed', version: '2026.1211.1', problem: null };
+				},
+				updater_check: () => null,
+				updater_install_on_exit: () => undefined,
 				data_location: () => ['/home/me/Cartula-data', true],
 				'plugin:event|listen': ({ event, handler }) => (listeners.set(handler as number, event as string), handler),
 				'plugin:event|unlisten': ({ eventId }) => void listeners.delete(eventId as number),
@@ -144,6 +164,36 @@ test.beforeEach(async ({ page }) => {
 	await installFakeTauri(page);
 	await page.goto('/');
 	await waitForApp(page);
+});
+
+test('Keel’s settings: the first start with them writes keel-settings.json from the app’s stored settings', async ({ page }) => {
+	// as an older version left it: the choices only in the app's settings, no keel-settings.json
+	await onFake(page, 'fake.keelSettings = null; fake.keelSettingsWrites = []; fake.updater = true');
+	await page.evaluate((backup) => localStorage.setItem('cartula-settings-v1', JSON.stringify({ updates: 'ask', backupPath: backup })), BACKUP);
+	await page.reload();
+	await waitForApp(page);
+	await expect.poll(async () => (await fakeState(page)).keelSettingsWrites).toEqual([JSON.stringify({ updates: 'ask', backupPath: BACKUP })]);
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await expect(settings).toContainText(BACKUP);
+});
+
+test('Keel’s settings: what Keel changed in keel-settings.json while the app was closed wins', async ({ page }) => {
+	await page.evaluate((backup) => localStorage.setItem('cartula-settings-v1', JSON.stringify({ updates: 'auto', backupPath: backup })), BACKUP);
+	await onFake(page, 'fake.keelSettings = arg; fake.keelSettingsWrites = []; fake.updater = true', JSON.stringify({ updates: 'ask', backupPath: null }));
+	await page.reload();
+	await waitForApp(page);
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await expect(settings.getByRole('button', { name: 'Choose…' })).toBeVisible();
+	await expect(settings).not.toContainText(BACKUP);
+	// and the app's own settings follow
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cartula-settings-v1')!) as unknown)).toMatchObject({ updates: 'ask' });
+	expect((await fakeState(page)).keelSettingsWrites).toEqual([]);
+
+	// a change here goes to the file
+	await settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Automatic' }).click();
+	await expect.poll(async () => JSON.parse((await fakeState(page)).keelSettings!) as unknown).toEqual({ updates: 'auto', backupPath: null });
 });
 
 test('import with a preview, and export where the user chooses', async ({ page }) => {
