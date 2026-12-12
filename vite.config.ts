@@ -1,4 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { keelModule } from 'keel/module/vite';
 import { appVersion, pwaOptions } from 'keel/updates/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
@@ -16,6 +17,8 @@ export default defineConfig({
 		// the version (__APP_VERSION__, version.json) from git, or CARTULA_VERSION (+ _SUFFIX: a
 		// second build for the update tests); also keeps Keel out of the dev server's pre-bundling
 		appVersion('CARTULA'),
+		// keel-module.js: Cartula's merge logic for Keel's desktop app (src/keel-module.ts)
+		keelModule('src/keel-module.ts'),
 		// installable web app that works offline, with Keel's service worker settings (src/sw/sw.ts;
 		// `updates.svelte.ts` registers it; none in the desktop app, which ships its files itself)
 		VitePWA(
