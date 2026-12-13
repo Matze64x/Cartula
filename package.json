@@ -39,7 +39,7 @@
     "@lezer/markdown": "^1.8.3",
     "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-dialog": "~2.8.4",
-    "keel": "github:Matze64x/Keel#d381652e1eb7b68fc2caca83f050f639d21de972",
+    "keel": "github:Matze64x/Keel#84b011f8979a86e8aad93ed45f740575ec0751c8",
     "node-diff3": "^4.0.0"
   }
 }
