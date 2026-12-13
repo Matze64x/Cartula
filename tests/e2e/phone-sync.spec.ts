@@ -24,6 +24,28 @@ const { PeerSession } = (await runnerImport<typeof import('keel/sync/core')>('ke
 /** How many notes the app has */
 const notes = async (page: Page) => (await stored(page)).notes.length;
 
+/** Changes the phone's stored sync state (keel/sync's StoredSync under `cartula-sync-v1`) and returns it as it was */
+const editSyncState = (page: Page, edit: 'none' | 'strip-addresses') =>
+	page.evaluate(async (edit) => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('keyval-store');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const store = db.transaction('keyval', 'readwrite').objectStore('keyval');
+		const state = await new Promise<{ pairings: Record<string, unknown>[] }>((resolve) => (store.get('cartula-sync-v1').onsuccess = (e) => resolve((e.target as IDBRequest).result)));
+		const before = structuredClone(state);
+		if (edit === 'strip-addresses') {
+			for (const p of state.pairings) {
+				delete p['addresses'];
+				delete p['waitingAddress'];
+			}
+			await new Promise((resolve) => (store.put(state, 'cartula-sync-v1').onsuccess = resolve));
+		}
+		db.close();
+		return before;
+	}, edit);
+
 const ENDPOINT = fileURLToPath(new URL('../../src-tauri/target/debug/examples/sync_endpoint', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../fixtures/example.json', import.meta.url));
 
@@ -146,7 +168,10 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await expect(row(page, 'Added on the PC')).toBeVisible();
 		await expect.poll(() => notes(page)).toBe(5);
 
-		// after a restart syncing is off; turned on, the phone reconnects with its token, and syncs
+		// after a restart syncing is off; turned on, the phone reconnects with its token, and syncs;
+		// its pairing as stored before 2026-12-13 (`ip` and `port` only, no `addresses`) still works
+		const known = (await editSyncState(page, 'strip-addresses')).pairings[0]!;
+		expect(known['addresses']).toEqual([expect.objectContaining({ address: `${known['ip']}:${known['port']}` })]);
 		await page.reload();
 		await waitForApp(page);
 		await expect(syncState).toHaveText('Sync off');
@@ -156,6 +181,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await expect(row(page, 'Added while the phone restarted')).toBeVisible();
 		await expect.poll(() => notes(page)).toBe(6);
 		expect(pc.paired).toHaveLength(1);
+		await expect.poll(async () => (await editSyncState(page, 'none')).pairings[0]!['addresses']).toEqual([expect.objectContaining({ address: `${known['ip']}:${known['port']}` })]);
 
 		// turned off: the connection ends, and the phone stays off
 		await syncSwitch.uncheck();
