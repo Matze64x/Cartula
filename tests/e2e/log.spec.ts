@@ -14,7 +14,7 @@ interface TestLog {
 const logInfo = (page: Page, message: string) => page.evaluate((message) => (window as never as { __cartulaTest: { log: TestLog } }).__cartulaTest.log.info('test', message), message);
 
 async function copyLog(page: Page) {
-	const dialog = await openSettings(page);
+	const dialog = await openSettings(page, 'App');
 	await dialog.getByRole('button', { name: 'Copy log' }).click();
 	const notice = page.getByText('Log copied. Paste it into a message.');
 	await expect(notice).toBeInViewport();
@@ -83,7 +83,7 @@ test('the log is stored under its literal key', async ({ page }) => {
 test('Settings → "Open-source licenses" shows the third-party notices', async ({ page }) => {
 	await page.goto('/');
 	await waitForApp(page);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await settings.getByRole('button', { name: 'Open-source licenses' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Open-source licenses' });
 	await expect(dialog).toContainText('Third-party software in Cartula');

@@ -116,7 +116,7 @@ test.describe('Settings → Keyboard keys (touch screens)', () => {
 	test('keys can be changed, removed, added and reset; they stay on this device', async ({ page }) => {
 		await page.goto('/');
 		await waitForApp(page);
-		const settings = await openSettings(page);
+		const settings = await openSettings(page, 'Keyboard');
 		await settings.getByRole('button', { name: 'Keyboard keys…' }).click();
 		const dialog = page.getByRole('dialog', { name: 'Keyboard keys' });
 		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('{tab} {shift-tab}');
@@ -139,7 +139,7 @@ test.describe('Settings → Keyboard keys (touch screens)', () => {
 		await expect.poll(async () => (await stored(page)).notes.map((n) => n.text)).toEqual(['€- [ ] ']);
 
 		await page.getByRole('button', { name: 'Back' }).click();
-		await (await openSettings(page)).getByRole('button', { name: 'Keyboard keys…' }).click();
+		await (await openSettings(page, 'Keyboard')).getByRole('button', { name: 'Keyboard keys…' }).click();
 		await dialog.getByRole('button', { name: 'Reset' }).click();
 		await expect(dialog.getByLabel('Key 1', { exact: true })).toHaveValue('{tab} {shift-tab}');
 		expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cartula-settings-v1')!).keySlots)).toBe(null);

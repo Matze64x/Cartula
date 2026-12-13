@@ -8,7 +8,7 @@
  * the desktop app).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { list, row, stored, waitForApp, writeNote } from './app';
+import { list, openSettings, row, stored, waitForApp, writeNote } from './app';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -139,12 +139,12 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		const syncState = page.locator('header .sync');
 		const dialog = page.getByRole('dialog', { name: 'Settings' });
 		await expect(syncState).toHaveText('Sync off');
-		await page.getByRole('button', { name: 'Settings' }).click();
+		await openSettings(page, 'Sync');
 		await expect(dialog.getByRole('button', { name: 'Pair with a PC' })).toBeDisabled();
 		await dialog.getByRole('button', { name: 'Done' }).click();
 		await syncSwitch.check();
 		await expect(syncState).toHaveText('Not paired');
-		await page.getByRole('button', { name: 'Settings' }).click();
+		await openSettings(page, 'Sync');
 		await expect(dialog).toContainText('No PCs paired.');
 		await dialog.getByText('Enter the code instead').click();
 		await dialog.getByLabel('Pairing code').fill(code);
@@ -182,6 +182,10 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await expect.poll(() => notes(page)).toBe(6);
 		expect(pc.paired).toHaveLength(1);
 		await expect.poll(async () => (await editSyncState(page, 'none')).pairings[0]!['addresses']).toEqual([expect.objectContaining({ address: `${known['ip']}:${known['port']}` })]);
+		const details = await openSettings(page, 'Sync');
+		await details.getByRole('button', { name: 'Details' }).click();
+		await expect(details.getByLabel('Address 1')).toHaveValue(known['ip'] as string);
+		await details.getByRole('button', { name: 'Done' }).click();
 
 		// turned off: the connection ends, and the phone stays off
 		await syncSwitch.uncheck();

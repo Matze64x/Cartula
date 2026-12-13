@@ -18,7 +18,7 @@ test('Automatic by default: follows the system’s light or dark mode (the brows
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
 	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', /^#000(000)?$/);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Appearance');
 	await expect(settings.getByRole('radio', { name: 'Automatic' })).toBeChecked();
 	// another setting changed: the theme still isn't stored (so it isn't a choice)
 	await settings.getByRole('button', { name: 'Close' }).click();
@@ -29,7 +29,7 @@ test('Automatic by default: follows the system’s light or dark mode (the brows
 
 test('Light or Dark overrides the system; the editor takes the theme’s colors; kept after a reload', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'dark' });
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Appearance');
 	await settings.getByRole('radio', { name: 'Light' }).click();
 	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
 	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f4f5f7');
@@ -43,14 +43,14 @@ test('Light or Dark overrides the system; the editor takes the theme’s colors;
 	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
 
 	await page.emulateMedia({ colorScheme: 'light' });
-	const again = await openSettings(page);
+	const again = await openSettings(page, 'Appearance');
 	await again.getByRole('radio', { name: 'Dark' }).click();
 	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
 	await page.reload();
 	await waitForApp(page);
 	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
 
-	const third = await openSettings(page);
+	const third = await openSettings(page, 'Appearance');
 	await third.getByRole('radio', { name: 'Automatic' }).click();
 	await expect(theme(page)).toHaveAttribute('data-theme', 'light');
 	await page.emulateMedia({ colorScheme: 'dark' });
@@ -63,14 +63,14 @@ test('Dark stored before Automatic was the default stays Dark', async ({ page })
 	await page.reload();
 	await waitForApp(page);
 	await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
-	await expect((await openSettings(page)).getByRole('radio', { name: 'Dark' })).toBeChecked();
+	await expect((await openSettings(page, 'Appearance')).getByRole('radio', { name: 'Dark' })).toBeChecked();
 });
 
 test('a color changed for one theme stays that theme’s; reset brings back the default', async ({ page }) => {
 	await addNote(page).click();
 	await page.keyboard.insertText('# Title');
 	await page.getByRole('button', { name: 'Back' }).click();
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Appearance');
 	await settings.getByRole('radio', { name: 'Dark' }).click();
 	await settings.getByRole('button', { name: 'Editor colors…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Editor colors' });
@@ -84,7 +84,7 @@ test('a color changed for one theme stays that theme’s; reset brings back the 
 
 	// the light theme keeps its own
 	await page.getByRole('button', { name: 'Back' }).click();
-	const s2 = await openSettings(page);
+	const s2 = await openSettings(page, 'Appearance');
 	await s2.getByRole('radio', { name: 'Light' }).click();
 	await s2.getByRole('button', { name: 'Close' }).click();
 	await page.getByRole('option').first().click();
@@ -92,7 +92,7 @@ test('a color changed for one theme stays that theme’s; reset brings back the 
 
 	// back to dark, reset
 	await page.getByRole('button', { name: 'Back' }).click();
-	const s3 = await openSettings(page);
+	const s3 = await openSettings(page, 'Appearance');
 	await s3.getByRole('radio', { name: 'Dark' }).click();
 	await s3.getByRole('button', { name: 'Editor colors…' }).click();
 	await dialog.getByRole('button', { name: 'Reset all dark colors' }).click();

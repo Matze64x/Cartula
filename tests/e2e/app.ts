@@ -19,16 +19,27 @@ export const row = (page: Page, text: string) => list(page).getByRole('option').
 /** The note editor's text area (CodeMirror) */
 export const editor = (page: Page) => page.getByRole('textbox', { name: 'Note' });
 
-export async function openSettings(page: Page) {
+/** Settings' panes (keel/settings: the dialog opens on a menu of them) */
+export type SettingsPane = 'Appearance' | 'Keyboard' | 'Sync' | 'Data' | 'App';
+
+/** Opens Settings and, given one, that pane */
+export async function openSettings(page: Page, pane?: SettingsPane) {
 	await page.getByRole('button', { name: 'Settings' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings' });
 	await expect(dialog).toBeVisible();
+	if (pane) await dialog.getByRole('button', { name: pane, exact: true }).click();
 	return dialog;
 }
 
-/** Clicks one of the file actions, which are in the settings (the dialog closes) */
+/** In open Settings: back to the menu ("‹ Settings"), then another pane */
+export async function switchPane(dialog: Locator, pane: SettingsPane) {
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog.getByRole('button', { name: pane, exact: true }).click();
+}
+
+/** Clicks one of the file actions, which are in Settings → Data (the dialog closes) */
 export async function fileAction(page: Page, name: 'Import' | 'Export') {
-	const dialog = await openSettings(page);
+	const dialog = await openSettings(page, 'Data');
 	await dialog.getByRole('button', { name, exact: true }).click();
 }
 

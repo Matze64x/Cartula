@@ -6,7 +6,7 @@
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:window|destroy).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote, addNote } from './app';
+import { editor, fileAction, switchPane, list, openSettings, row, stored, waitForApp, writeNote, addNote } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -151,7 +151,7 @@ async function importFile(page: Page) {
 
 async function chooseBackup(page: Page) {
 	await onFake(page, 'fake.dialogPath = arg', BACKUP);
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await openSettings(page, 'Data');
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Choose…' }).click();
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(BACKUP);
 	await page.keyboard.press('Escape');
@@ -173,8 +173,9 @@ test('Keel’s settings: the first start with them writes keel-settings.json fro
 	await page.reload();
 	await waitForApp(page);
 	await expect.poll(async () => (await fakeState(page)).keelSettingsWrites).toEqual([JSON.stringify({ updates: 'ask', backupPath: BACKUP })]);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await switchPane(settings, 'Data');
 	await expect(settings).toContainText(BACKUP);
 });
 
@@ -183,10 +184,11 @@ test('Keel’s settings: what Keel changed in keel-settings.json while the app w
 	await onFake(page, 'fake.keelSettings = arg; fake.keelSettingsWrites = []; fake.updater = true', JSON.stringify({ updates: 'ask', backupPath: null }));
 	await page.reload();
 	await waitForApp(page);
-	const settings = await openSettings(page);
-	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	const settings = await openSettings(page, 'Data');
 	await expect(settings.getByRole('button', { name: 'Choose…' })).toBeVisible();
 	await expect(settings).not.toContainText(BACKUP);
+	await switchPane(settings, 'App');
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	// and the app's own settings follow
 	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cartula-settings-v1')!) as unknown)).toMatchObject({ updates: 'ask' });
 	expect((await fakeState(page)).keelSettingsWrites).toEqual([]);
@@ -292,7 +294,7 @@ test('clearing the data leaves the backup file as it was', async ({ page }) => {
 	await importFile(page);
 	await chooseBackup(page);
 	expect(await notesIn(page, BACKUP)).toBe(3);
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await openSettings(page, 'Data');
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Clear data…' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Clear data?' });
 	await expect(confirm).toContainText('and so does the backup file');
@@ -312,8 +314,7 @@ test('clearing the data leaves the backup file as it was', async ({ page }) => {
 test('the backup can be turned off', async ({ page }) => {
 	await importFile(page);
 	await chooseBackup(page);
-	await page.getByRole('button', { name: 'Settings' }).click();
-	const settings = page.getByRole('dialog', { name: 'Settings' });
+	const settings = await openSettings(page, 'Data');
 	await settings.getByRole('button', { name: 'Turn off' }).click();
 	await expect(settings.getByRole('button', { name: 'Choose…' })).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -325,7 +326,7 @@ test('the backup can be turned off', async ({ page }) => {
 });
 
 test('the settings say where the app keeps its data', async ({ page }) => {
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await openSettings(page, 'Data');
 	await expect(page.getByRole('dialog')).toContainText('Data folder (portable)');
 	await expect(page.getByRole('dialog')).toContainText('/home/me/Cartula-data');
 });
