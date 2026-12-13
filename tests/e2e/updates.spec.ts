@@ -128,7 +128,11 @@ test('automatic: a new version installs in the background and takes over when th
 	await openPublished(page);
 	await publishNext(page);
 	const settings = await openSettings(page, 'App');
-	await settings.getByRole('button', { name: 'Check for updates' }).click();
+	// (the app may notice the new version by itself first: the button then says Update)
+	await settings
+		.getByRole('button', { name: 'Check for updates' })
+		.click({ timeout: 5000 })
+		.catch(() => undefined);
 	await page.keyboard.press('Escape');
 	// downloaded and waiting, while the app is in use; no notice
 	await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).waiting !== null), { timeout: 30_000 }).toBe(true);
