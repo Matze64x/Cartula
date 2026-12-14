@@ -95,6 +95,9 @@ test.describe('Edit mode', () => {
 		await writeNote(page, 'one');
 		await writeNote(page, 'two');
 		await writeNote(page, 'three');
+		// (edit mode lists by last change, in whole seconds: the move must come a second after "three",
+		// else the two tie and their random ids decide)
+		await page.waitForTimeout(1100);
 		await page.getByRole('button', { name: 'Edit' }).click();
 		await page.getByRole('checkbox', { name: 'Select one' }).check();
 		await page.getByRole('checkbox', { name: 'Select two' }).check();
