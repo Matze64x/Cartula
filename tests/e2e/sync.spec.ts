@@ -5,7 +5,7 @@
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { editor, fileAction, list, openSettings, row, stored, waitForApp, writeNote } from './app';
+import { editor, fileAction, noProfile, openSettings, row, stored, waitForApp, writeNote } from './app';
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/example.json', import.meta.url));
 
@@ -15,10 +15,11 @@ interface Device {
 	kind: 'pc' | 'phone';
 }
 
-async function openDevice(context: BrowserContext, id: string, kind: 'pc' | 'phone'): Promise<Device> {
+/** Opens a device; a new install, so it makes a profile named `profile` (false: none, it only receives) */
+async function openDevice(context: BrowserContext, id: string, kind: 'pc' | 'phone', profile: string | false = 'Mine'): Promise<Device> {
 	const page = await context.newPage();
 	await page.goto('/');
-	await waitForApp(page);
+	await waitForApp(page, { profile });
 	return { page, id, kind };
 }
 
@@ -116,26 +117,20 @@ test('two devices sync notes and folders both ways, and keep their base across r
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
-	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone', false);
 
 	await importFixture(pc.page);
-	await writeNote(phone.page, 'From the phone');
+	// (a new device: its blank data set becomes the PC's)
 	await connect(pc, phone);
-
-	// both have data and never synced: their data sets aren't related, nothing is merged until the
-	// user chooses to combine them (on either device; here the phone)
-	await expect.poll(() => unrelated(pc.page, 'phone-1')).toEqual({ theirs: { id: expect.any(String), name: 'phone-1', renamedAt: 0 }, mine: { id: expect.any(String), name: 'pc-1', renamedAt: 0 } });
-	await expect.poll(() => unrelated(phone.page, 'pc-1')).not.toBe(null);
-	expect(await texts(pc.page)).toHaveLength(3);
-	expect(await texts(phone.page)).toEqual(['From the phone']);
-	await phone.page.evaluate(() => (window as never as { __managers: { combine(id: string): void }[] }).__managers.at(-1)!.combine('pc-1'));
-
-	await expect(row(pc.page, 'From the phone')).toBeVisible();
 	await expect(row(phone.page, 'Shopping')).toBeVisible();
 	await expect(row(phone.page, 'Work')).toBeVisible();
 	await expect(phone.page.getByRole('status')).toContainText('Synced with pc-1');
 	// one data set now
 	await expect.poll(async () => (await dataset(phone.page))?.id).toBe((await dataset(pc.page))!.id);
+
+	// a note written on the phone reaches the PC
+	await writeNote(phone.page, 'From the phone');
+	await expect(row(pc.page, 'From the phone')).toBeVisible();
 
 	// typing on the phone reaches the PC, also into the open note there
 	await row(pc.page, 'From the phone').click();
@@ -169,22 +164,52 @@ test('two devices sync notes and folders both ways, and keep their base across r
 	await phoneContext.close();
 });
 
-test('clearing the data on one device deletes nothing elsewhere: the next sync brings it back', async ({ browser }) => {
+test('deleting the only profile on one device deletes it everywhere: the next sync empties the other device too', async ({ browser }) => {
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
-	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone', false);
 	await importFixture(pc.page);
 	await connect(pc, phone);
 	await expect(row(phone.page, 'Shopping')).toBeVisible();
 
 	await restart(pc, phone);
 	const settings = await openSettings(phone.page, 'Data');
-	await settings.getByRole('button', { name: 'Clear data…' }).click();
-	await phone.page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
-	await expect(list(phone.page).getByRole('option')).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Delete…' }).click();
+	const ask = phone.page.getByRole('dialog', { name: 'Delete “Mine”?' });
+	await expect(ask).toContainText('Deletes it on this device and on every device it syncs with.');
+	await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+	// (the last one: the app asks for a new profile)
+	await expect(noProfile(phone.page)).toBeVisible();
 
+	// connected again: the PC deletes it too, nothing comes back
 	await connect(pc, phone);
+	await expect(noProfile(pc.page)).toBeVisible();
+	await expect(noProfile(phone.page)).toBeVisible();
+
+	await pcContext.close();
+	await phoneContext.close();
+});
+
+test('two devices with unrelated data: each gets the other’s as a profile of its own, nothing merged', async ({ browser }) => {
+	const pcContext = await browser.newContext();
+	const phoneContext = await browser.newContext();
+	const pc = await openDevice(pcContext, 'pc-1', 'pc');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone', 'Pocket');
+	await importFixture(pc.page);
+	await writeNote(phone.page, 'From the phone');
+	await connect(pc, phone);
+
+	const names = (page: Page) => page.evaluate(() => (window as never as { __cartulaTest: { workspace: { profiles: { dataset: { name: string } | null; current: boolean }[] } } }).__cartulaTest.workspace.profiles.map((p) => `${p.dataset?.name}${p.current ? ' (shown)' : ''}`));
+	await expect.poll(() => names(pc.page)).toEqual(['Mine (shown)', 'Pocket']);
+	await expect.poll(() => names(phone.page)).toEqual(['Pocket (shown)', 'Mine']);
+	expect(await unrelated(pc.page, 'phone-1')).toBe(null);
+	expect(await texts(pc.page)).toHaveLength(3);
+	expect(await texts(phone.page)).toEqual(['From the phone']);
+
+	// the other's profile, shown: its data arrived
+	const settings = await openSettings(phone.page, 'Data');
+	await settings.getByRole('list', { name: 'Profiles' }).getByRole('button', { name: 'Show Mine' }).click();
 	await expect(row(phone.page, 'Shopping')).toBeVisible();
 	await expect.poll(() => texts(phone.page)).toEqual(await texts(pc.page));
 
@@ -196,7 +221,7 @@ test('two devices that synced before data sets existed keep syncing without aski
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
-	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone', false);
 	await importFixture(pc.page);
 	await connect(pc, phone);
 	await expect(row(phone.page, 'Shopping')).toBeVisible();

@@ -3,6 +3,7 @@
 	import { flushSync, tick } from 'svelte';
 	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, UndoImportNotice, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
+	import { NoProfile } from 'keel/settings';
 	import { log } from 'keel/log';
 	import FolderView from './lib/FolderView.svelte';
 	import Breadcrumb from './lib/Breadcrumb.svelte';
@@ -117,7 +118,7 @@
 
 	/** A new note in the shown folder, the cursor in it (right in the tap: iOS shows the keyboard only then) */
 	function newNote(into: Id | null = folder) {
-		if (busy) return;
+		if (busy || !workspace.hasProfile) return;
 		if (!editing) listScroll = window.scrollY;
 		editor?.startNew(into);
 		editing = true;
@@ -278,6 +279,15 @@
 		picked = new Set();
 	}
 
+	// no profile (a new install, or the last one deleted, maybe on another device): NoProfile instead of the
+	// list, so out of Edit mode and back to the top (an open note leaves by itself: it's gone)
+	$effect(() => {
+		if (workspace.ready && !workspace.hasProfile) {
+			organizing = false;
+			folder = null;
+		}
+	});
+
 	// another folder shown: nothing selected there
 	$effect(() => {
 		void folder;
@@ -414,14 +424,14 @@
 	$effect(() =>
 		shortcuts.add([
 			{ keys: ['?'], description: 'Show the keyboard shortcuts', group: 'General', inDialog: true, when: () => !shortcuts.helpOpen, run: () => (shortcuts.helpOpen = true) },
-			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing, run: () => newNote() },
+			{ keys: ['n'], description: 'New note', group: 'General', when: () => !busy && !editing && workspace.hasProfile, run: () => newNote() },
 			{ keys: ['Escape'], description: 'Back (out of a note, Edit mode, or up a folder)', group: 'General', inFields: true, when: () => editing || organizing || currentFolder !== undefined, run: () => (organizing && !editing ? organize(false) : back()) },
 			{ keys: ['/'], description: 'Search', group: 'General', when: () => !editing, run: () => document.querySelector<HTMLInputElement>('input[type=search]')?.focus() },
 			{ keys: ['Mod+z'], description: 'Undo the last change (in a note: the last typing)', group: 'General', when: () => !busy, run: undo },
 			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy, run: redo },
 			{ keys: ['Mod+,'], description: 'Settings', group: 'General', inFields: true, run: () => (settingsOpen = true) },
-			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy, run: importFile },
-			{ keys: ['Mod+s'], description: 'Export all notes as a file', group: 'File', inFields: true, when: () => !busy, run: exportFile },
+			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: importFile },
+			{ keys: ['Mod+s'], description: 'Export all notes as a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: exportFile },
 		]),
 	);
 
@@ -462,6 +472,8 @@
 <main>
 	{#if loadError}
 		<p class="notice error" role="alert">Your notes can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear the data in Settings.' : ''}</p>
+	{:else if workspace.ready && !workspace.hasProfile}
+		<NoProfile {workspace} />
 	{:else if workspace.ready}
 		{#if organizing}
 			<div hidden={editing}>
@@ -511,7 +523,7 @@
 		<button disabled={pickedRefs.length === 0} onclick={() => (ask = { kind: 'move-picked' })}>Move to…</button>
 		<button class="danger" disabled={pickedRefs.length === 0} onclick={deletePicked}>Delete</button>
 	</div>
-{:else if !editing && workspace.ready && !loadError}
+{:else if !editing && workspace.ready && workspace.hasProfile && !loadError}
 	<div class="adds" style:--lift="{noticesHeight}px">
 		<button class="add" aria-label="New folder" onclick={() => (ask = { kind: 'new-folder' })}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"

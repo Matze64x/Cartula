@@ -239,14 +239,14 @@ test('a connected phone syncs with the PC both ways, in order, and the header sa
 
 test('a phone with another data set: nothing merged, Settings says so with both names; Combine merges them', async ({ page }) => {
 	await importFixture(page);
-	// this PC's data set gets the user's name (in Settings → Data)
+	// this PC's profile (made as "Mine") gets another name (in Settings → Data)
 	const settings = await openSettings(page, 'Data');
 	const data = settings.getByRole('region', { name: 'Data', exact: true });
-	await expect(data.getByLabel('Data set')).toHaveValue('');
-	await data.getByLabel('Data set').fill('Personal');
+	await expect(data.getByLabel('Profile', { exact: true })).toHaveValue('Mine');
+	await data.getByLabel('Profile', { exact: true }).fill('Personal');
 	await data.getByRole('button', { name: 'Rename' }).click();
 	await expect(data.getByRole('button', { name: 'Rename' })).toBeDisabled();
-	await expect(data.getByLabel('Data set')).toHaveValue('Personal');
+	await expect(data.getByLabel('Profile', { exact: true })).toHaveValue('Personal');
 	await page.keyboard.press('Escape');
 
 	await page.evaluate((id) => (window as never as { fake: Fake }).fake.phones.push({ id, name: 'Her iPhone', pairedAt: 0 }), PHONE_ID);

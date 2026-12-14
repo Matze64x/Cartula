@@ -8,7 +8,7 @@
  * the desktop app).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { list, openSettings, row, stored, waitForApp, writeNote } from './app';
+import { noProfile, openSettings, row, stored, waitForApp, writeNote } from './app';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -132,8 +132,9 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		const code = await pc.code;
 
 		await page.goto('/');
-		await waitForApp(page);
-		await expect(list(page).getByRole('option')).toHaveCount(0);
+		// a new phone: no profile until the PC's data arrives
+		await waitForApp(page, { profile: false });
+		await expect(noProfile(page)).toBeVisible();
 		// networking is off at every start
 		const syncSwitch = page.getByRole('switch', { name: 'Sync' });
 		const syncState = page.locator('header .sync');

@@ -1,11 +1,22 @@
 /** Helpers shared by the end-to-end tests. */
 import { expect, type Locator, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 
 /** The floating + (the empty list has a "New note" button too) */
 export const addNote = (page: Page) => page.locator('.adds').getByRole('button', { name: 'New note' });
 
-/** Waits until the data is loaded: only then do shortcuts and the file actions work */
-export async function waitForApp(page: Page) {
+/** Keel's prompt for a profile, shown instead of the list while there's none (a new install) */
+export const noProfile = (page: Page) => page.getByRole('region', { name: 'New profile' });
+
+/**
+ * Waits until the data is loaded: only then do shortcuts and the file actions work. A new install
+ * has no profile (Keel 3141f9a+): by default it makes one (named `profile`, keel/test's makeProfile), so
+ * the list is shown; `{ profile: false }` leaves it without (a device that only receives by syncing).
+ */
+export async function waitForApp(page: Page, { profile = 'Mine' as string | false } = {}) {
+	await expect(addNote(page).or(noProfile(page))).toBeVisible();
+	if (profile === false) return;
+	if (await noProfile(page).isVisible()) await makeProfile(page, profile);
 	await expect(addNote(page)).toBeVisible();
 }
 
