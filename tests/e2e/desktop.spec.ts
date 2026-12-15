@@ -149,12 +149,21 @@ async function importFile(page: Page) {
 	await expect.poll(() => notes(page)).toBe(3);
 }
 
+/** The shown profile's backup file: the chosen path with its data set id (Keel 51ff5f3+) */
+async function backupFile(page: Page) {
+	const id = await page.evaluate(() => (window as never as { __cartulaTest: { workspace: { dataset: { id: string } | null } } }).__cartulaTest.workspace.dataset?.id);
+	return BACKUP.replace(/\.json$/, ` (${id!.slice(0, 12)}).json`);
+}
+
+/** Chooses BACKUP as the backup file; returns the shown profile's file */
 async function chooseBackup(page: Page) {
 	await onFake(page, 'fake.dialogPath = arg', BACKUP);
 	await openSettings(page, 'Data');
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Choose…' }).click();
-	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(BACKUP);
+	const file = await backupFile(page);
+	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(file);
 	await page.keyboard.press('Escape');
+	return file;
 }
 
 
@@ -176,7 +185,7 @@ test('Keel’s settings: the first start with them writes keel-settings.json fro
 	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	await switchPane(settings, 'Data');
-	await expect(settings).toContainText(BACKUP);
+	await expect(settings).toContainText(await backupFile(page));
 });
 
 test('Keel’s settings: what Keel changed in keel-settings.json while the app was closed wins', async ({ page }) => {
@@ -239,27 +248,27 @@ test('a canceled dialog changes nothing', async ({ page }) => {
 
 test('the backup file: written when chosen, after changes, and when the window closes', async ({ page }) => {
 	await importFile(page);
-	await chooseBackup(page);
+	const backup = await chooseBackup(page);
 	// written right away
-	expect(await notesIn(page, BACKUP)).toBe(3);
+	expect(await notesIn(page, backup)).toBe(3);
 
 	// a few seconds after a change
 	await writeNote(page, 'First');
-	expect(await notesIn(page, BACKUP)).toBe(3);
-	await expect.poll(() => notesIn(page, BACKUP), { timeout: 8000 }).toBe(4);
+	expect(await notesIn(page, backup)).toBe(3);
+	await expect.poll(() => notesIn(page, backup), { timeout: 8000 }).toBe(4);
 
 	// closing writes a pending backup at once, then closes the window
 	await writeNote(page, 'Second');
 	await page.evaluate(() => (window as unknown as { fake: Fake }).fake.fire('tauri://close-requested'));
 	await expect.poll(async () => (await fakeState(page)).destroyed).toBe(true);
-	expect(await notesIn(page, BACKUP)).toBe(5);
+	expect(await notesIn(page, backup)).toBe(5);
 	// the original file was only read
 	expect((await fakeState(page)).writes.filter((p) => p === FILE)).toEqual([]);
 });
 
 test('a failing backup shows, and the next change tries again', async ({ page }) => {
 	await importFile(page);
-	await chooseBackup(page);
+	const backup = await chooseBackup(page);
 	await onFake(page, 'fake.failWrites = true');
 	await writeNote(page, 'Not backed up yet');
 	await expect(page.getByRole('alert')).toContainText("The backup file couldn't be written: Can't write", { timeout: 8000 });
@@ -275,25 +284,25 @@ test('a failing backup shows, and the next change tries again', async ({ page })
 	await onFake(page, 'fake.failWrites = false');
 	await writeNote(page, 'Backed up again');
 	await expect(page.getByRole('alert')).toBeHidden({ timeout: 8000 });
-	expect(await notesIn(page, BACKUP)).toBe(6);
+	expect(await notesIn(page, backup)).toBe(6);
 });
 
 test('changes made before restarting are backed up after the restart', async ({ page }) => {
 	await importFile(page);
-	await chooseBackup(page);
+	const backup = await chooseBackup(page);
 	await onFake(page, 'fake.failWrites = true');
 	await writeNote(page, 'Typed, then the app was gone');
 	await onFake(page, 'fake.failWrites = false');
 	await page.reload();
-	await expect.poll(() => notesIn(page, BACKUP), { timeout: 8000 }).toBe(4);
+	await expect.poll(() => notesIn(page, backup), { timeout: 8000 }).toBe(4);
 });
 
 test('deleting the only profile leaves the backup file as it was', async ({ page }) => {
 	// (waits on purpose: the backup is written seconds after a change)
 	test.slow();
 	await importFile(page);
-	await chooseBackup(page);
-	expect(await notesIn(page, BACKUP)).toBe(3);
+	const backup = await chooseBackup(page);
+	expect(await notesIn(page, backup)).toBe(3);
 	await openSettings(page, 'Data');
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Delete…' }).click();
 	const confirm = page.getByRole('dialog', { name: /^Delete / });
@@ -305,10 +314,13 @@ test('deleting the only profile leaves the backup file as it was', async ({ page
 	await page.reload();
 	await waitForApp(page);
 	await page.waitForTimeout(3500);
-	expect(await notesIn(page, BACKUP)).toBe(3);
-	// the next change is backed up as usual
+	expect(await notesIn(page, backup)).toBe(3);
+	// the next change is backed up as usual, into the new profile's file
 	await writeNote(page, 'Starting over');
-	await expect.poll(() => notesIn(page, BACKUP), { timeout: 8000 }).toBe(1);
+	const next = await backupFile(page);
+	expect(next).not.toBe(backup);
+	await expect.poll(() => notesIn(page, next), { timeout: 8000 }).toBe(1);
+	expect(await notesIn(page, backup)).toBe(3);
 });
 
 test('the backup can be turned off', async ({ page }) => {
@@ -333,14 +345,14 @@ test('the settings say where the app keeps its data', async ({ page }) => {
 
 test('a backup is no export: importing the exported file later keeps the changes made since', async ({ page }) => {
 	await importFile(page);
-	await chooseBackup(page);
+	const backup = await chooseBackup(page);
 	await writeNote(page, 'Exported to the phone');
 	await onFake(page, 'fake.dialogPath = arg', '/home/user/Sync/phone.json');
 	await fileAction(page, 'Export');
 	await expect(page.getByRole('status')).toContainText('Exported.');
 
 	await writeNote(page, 'Only on the desktop');
-	await expect.poll(() => notesIn(page, BACKUP), { timeout: 8000 }).toBe(5);
+	await expect.poll(() => notesIn(page, backup), { timeout: 8000 }).toBe(5);
 	// the phone's file comes back unchanged
 	await fileAction(page, 'Import');
 	const dialog = page.getByRole('dialog', { name: 'Import “phone.json”' });
@@ -352,13 +364,13 @@ test('a backup is no export: importing the exported file later keeps the changes
 
 test('closing right after typing (before the note is saved) backs it up', async ({ page }) => {
 	await importFile(page);
-	await chooseBackup(page);
+	const backup = await chooseBackup(page);
 	await addNote(page).click();
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.insertText('Saved while closing');
 	await page.evaluate(() => (window as unknown as { fake: Fake }).fake.fire('tauri://close-requested'));
 	await expect.poll(async () => (await fakeState(page)).destroyed).toBe(true);
-	expect(await notesIn(page, BACKUP)).toBe(4);
+	expect(await notesIn(page, backup)).toBe(4);
 });
 
 test('a name typed without .json still asks before replacing that file', async ({ page }) => {

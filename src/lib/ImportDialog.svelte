@@ -29,6 +29,9 @@
 			<button onclick={onclose} autofocus>OK</button>
 		</div>
 	{:else}
+		{#if candidate.profile}
+			<p class="into">{candidate.profile.pid === null ? `Into a new profile “${candidate.profile.name}”` : `Into “${candidate.profile.name}”`}</p>
+		{/if}
 		{#if changes.length === 0}
 			<p>Nothing new in this file.</p>
 		{:else}
@@ -62,6 +65,9 @@
 		max-height: 40vh;
 		overflow: auto;
 		font-size: 0.9rem;
+	}
+	.into {
+		font-weight: 600;
 	}
 	.error {
 		color: var(--negative);
