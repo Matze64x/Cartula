@@ -142,7 +142,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await expect(syncState).toHaveText('Sync off');
 		await openSettings(page, 'Sync');
 		await expect(dialog.getByRole('button', { name: 'Pair with a PC' })).toBeDisabled();
-		await dialog.getByRole('button', { name: 'Done' }).click();
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 		await syncSwitch.check();
 		await expect(syncState).toHaveText('Not paired');
 		await openSettings(page, 'Sync');
@@ -152,7 +152,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await dialog.getByRole('button', { name: 'Pair', exact: true }).click();
 		await expect(dialog.getByRole('status').or(dialog.getByRole('alert')).filter({ hasText: 'Paired with' })).toContainText('Paired with Test PC', { timeout: 20_000 });
 		await expect(dialog.getByText('connected', { exact: true })).toBeVisible();
-		await dialog.getByRole('button', { name: 'Done' }).click();
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
 		// the PC's data arrives
 		await expect(row(page, 'Shopping')).toBeVisible();
@@ -186,7 +186,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		const details = await openSettings(page, 'Sync');
 		await details.getByRole('button', { name: 'Details' }).click();
 		await expect(details.getByLabel('Address 1')).toHaveValue(known['ip'] as string);
-		await details.getByRole('button', { name: 'Done' }).click();
+		await details.getByRole('button', { name: 'Close', exact: true }).click();
 
 		// turned off: the connection ends, and the phone stays off
 		await syncSwitch.uncheck();
