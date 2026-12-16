@@ -1,7 +1,7 @@
 /** The build exactly as published on GitHub Pages (below /Cartula/), see Keel's e2eConfig. */
 import { expect, test } from '@playwright/test';
 import { e2eUrls } from 'keel/test/playwright';
-import { waitForApp, fileAction } from './app';
+import { chooseFile, waitForApp, fileAction } from './app';
 import { fileURLToPath } from 'node:url';
 
 /** The published build's address (Keel's config) */
@@ -16,9 +16,7 @@ test('the installed app works offline, with its data', async ({ page, context })
 	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 
 	await waitForApp(page);
-	const chooser = page.waitForEvent('filechooser');
-	await fileAction(page, 'Import');
-	await (await chooser).setFiles(FIXTURE);
+	await chooseFile(page, () => fileAction(page, 'Import'), FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByRole('listbox', { name: 'Folder contents' }).getByRole('option').filter({ hasText: 'Work' })).toBeVisible();
 

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { makeProfile } from 'keel/test/playwright';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { addNote, fileAction, list, noProfile, openSettings, row, waitForApp, writeNote } from './app';
+import { addNote, chooseFile, fileAction, list, noProfile, openSettings, row, waitForApp, writeNote } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/example.json', import.meta.url)));
 
@@ -19,9 +19,7 @@ const names = (page: Page) => page.evaluate(() => (window as never as { __cartul
 
 /** Picks a file named `name` (default: the example's notes, a file in the old form without a profile block) for Import; returns the dialog */
 async function chooseImport(page: Page, name: string, buffer: Buffer = FIXTURE, open: () => Promise<void> = () => fileAction(page, 'Import')) {
-	const chooser = page.waitForEvent('filechooser');
-	await open();
-	await (await chooser).setFiles({ name, mimeType: 'application/json', buffer });
+	await chooseFile(page, open, { name, mimeType: 'application/json', buffer });
 	return page.getByRole('dialog', { name: `Import “${name}”` });
 }
 

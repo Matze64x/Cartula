@@ -1,9 +1,32 @@
 /** Helpers shared by the end-to-end tests. */
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type FileChooser, type Locator, type Page } from '@playwright/test';
 import { makeProfile } from 'keel/test/playwright';
 
 /** The floating + (the empty list has a "New note" button too) */
 export const addNote = (page: Page) => page.locator('.adds').getByRole('button', { name: 'New note' });
+
+/**
+ * Picks `files` in the file chooser that `open` brings up (the app's hidden file input). Automated
+ * Firefox now and then never finishes a file picker (the first stays counted as open, so a second
+ * one in the same page never shows) and then ignores the page's next `input.click()`: there, once the
+ * app did click the input, the files are set on it directly (as CashGuard's tests do). Anywhere else
+ * a missing chooser fails.
+ */
+export async function chooseFile(page: Page, open: () => Promise<void>, files: Parameters<FileChooser['setFiles']>[0]) {
+	const input = page.locator('input[type=file]');
+	await input.evaluate((el) => {
+		el.dataset['clicked'] = '';
+		el.addEventListener('click', () => (el.dataset['clicked'] = 'yes'), { once: true });
+	});
+	const firefox = test.info().project.name === 'firefox';
+	const chooser = page.waitForEvent('filechooser', firefox ? { timeout: 10_000 } : {}).catch(() => null);
+	await open();
+	const opened = await chooser;
+	if (opened) return opened.setFiles(files);
+	expect(firefox, 'no file chooser opened').toBe(true);
+	await expect(input, 'the app opened no file chooser').toHaveAttribute('data-clicked', 'yes');
+	await input.setInputFiles(files);
+}
 
 /** Keel's prompt for a profile, shown instead of the list while there's none (a new install) */
 export const noProfile = (page: Page) => page.getByRole('region', { name: 'New profile' });
