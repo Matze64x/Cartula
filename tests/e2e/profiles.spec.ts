@@ -1,9 +1,9 @@
 /** Data is always in a profile (Keel 3141f9a+): without one, Keel's NoProfile stands in for the list. */
 import { expect, test, type Page } from '@playwright/test';
-import { makeProfile } from 'keel/test/playwright';
+import { chooseFile, makeProfile } from 'keel/test/playwright';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { addNote, chooseFile, fileAction, list, noProfile, openSettings, row, waitForApp, writeNote } from './app';
+import { addNote, fileAction, list, noProfile, openSettings, row, waitForApp, writeNote } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/example.json', import.meta.url)));
 

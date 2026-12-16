@@ -1,7 +1,7 @@
 /** The build exactly as published on GitHub Pages (below /Cartula/), see Keel's e2eConfig. */
 import { expect, test } from '@playwright/test';
-import { e2eUrls } from 'keel/test/playwright';
-import { chooseFile, waitForApp, fileAction } from './app';
+import { chooseFile, e2eUrls } from 'keel/test/playwright';
+import { waitForApp, fileAction } from './app';
 import { fileURLToPath } from 'node:url';
 
 /** The published build's address (Keel's config) */

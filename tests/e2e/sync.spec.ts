@@ -5,7 +5,8 @@
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { chooseFile, editor, fileAction, noProfile, openSettings, row, stored, waitForApp, writeNote } from './app';
+import { chooseFile } from 'keel/test/playwright';
+import { editor, fileAction, noProfile, openSettings, row, stored, waitForApp, writeNote } from './app';
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/example.json', import.meta.url));
 
