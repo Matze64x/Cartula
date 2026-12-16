@@ -4,7 +4,10 @@
 	import { Modal } from 'keel/ui';
 	import type { ImportCandidate } from './workspace.svelte';
 
-	let { candidate, onapply, onclose }: { candidate: ImportCandidate; onapply: () => void; onclose: () => void } = $props();
+	let { candidate, onapply, onclose }: { candidate: ImportCandidate; onapply: (name: 'here' | 'file') => void; onclose: () => void } = $props();
+
+	/** The profile's name when the file names it differently: the one here, or the file's */
+	let keepName = $state<'here' | 'file'>('here');
 
 	function describe(counts: ChangeCounts, what: string): string | null {
 		const parts = [counts.added && `${counts.added} added`, counts.changed && `${counts.changed} changed`].filter(Boolean);
@@ -29,8 +32,16 @@
 			<button onclick={onclose} autofocus>OK</button>
 		</div>
 	{:else}
-		{#if candidate.profile}
-			<p class="into">{candidate.profile.pid === null ? `Into a new profile “${candidate.profile.name}”` : `Into “${candidate.profile.name}”`}</p>
+		{@const into = candidate.profile}
+		{#if into}
+			<p class="into">{into.pid === null ? `Into a new profile “${into.name}”` : `Merge into “${into.name}”`}</p>
+			{#if into.nameInFile}
+				<fieldset class="name">
+					<legend>Name</legend>
+					<label><input type="radio" bind:group={keepName} value="here" /> {into.name}</label>
+					<label><input type="radio" bind:group={keepName} value="file" /> {into.nameInFile}</label>
+				</fieldset>
+			{/if}
 		{/if}
 		{#if changes.length === 0}
 			<p>Nothing new in this file.</p>
@@ -55,7 +66,7 @@
 		<div class="buttons">
 			<!-- svelte-ignore a11y_autofocus -->
 			<button onclick={onclose} autofocus>Cancel</button>
-			<button class="primary" onclick={onapply}>Import</button>
+			<button class="primary" onclick={() => onapply(keepName)}>Import</button>
 		</div>
 	{/if}
 </Modal>
@@ -68,6 +79,29 @@
 	}
 	.into {
 		font-weight: 600;
+	}
+	.name {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		border: none;
+		padding: 0;
+		margin: 0 0 1rem;
+	}
+	.name label {
+		display: inline-flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 0.35rem;
+		margin: 0;
+	}
+	.name input {
+		margin: 0;
+	}
+	.name legend {
+		padding: 0;
+		margin-bottom: 0.25rem;
+		color: var(--muted);
 	}
 	.error {
 		color: var(--negative);

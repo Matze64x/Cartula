@@ -399,12 +399,13 @@
 		});
 	}
 
-	function applyImport() {
+	/** `name`: which profile name to keep when the file names its profile differently */
+	function applyImport(name: 'here' | 'file') {
 		const chosen = candidate;
 		candidate = null;
 		if (chosen?.ok) {
 			void run(async () => {
-				await workspace.applyImport(chosen);
+				await workspace.applyImport(chosen, { name });
 				// (Keel's UndoImportNotice says "Imported." and offers Undo import)
 				return null;
 			});
@@ -430,7 +431,7 @@
 			{ keys: ['Mod+z'], description: 'Undo the last change (in a note: the last typing)', group: 'General', when: () => !busy, run: undo },
 			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy, run: redo },
 			{ keys: ['Mod+,'], description: 'Settings', group: 'General', inFields: true, run: () => (settingsOpen = true) },
-			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: importFile },
+			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy, run: importFile },
 			{ keys: ['Mod+s'], description: 'Export all notes as a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: exportFile },
 		]),
 	);
@@ -473,7 +474,7 @@
 	{#if loadError}
 		<p class="notice error" role="alert">Your notes can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear the data in Settings.' : ''}</p>
 	{:else if workspace.ready && !workspace.hasProfile}
-		<NoProfile {workspace} />
+		<NoProfile {workspace} onimport={importFile} />
 	{:else if workspace.ready}
 		{#if organizing}
 			<div hidden={editing}>

@@ -17,12 +17,28 @@ const dataset = (page: Page) => page.evaluate(() => (window as never as { __cart
 /** The profiles' names, the shown one marked */
 const names = (page: Page) => page.evaluate(() => (window as never as { __cartulaTest: { workspace: TestWorkspace } }).__cartulaTest.workspace.profiles.map((p) => `${p.dataset?.name}${p.current ? ' (shown)' : ''}`));
 
-/** Picks a file named `name` (the example's notes) for Import; returns the dialog */
-async function chooseImport(page: Page, name: string) {
+/** Picks a file named `name` (default: the example's notes, a file in the old form without a profile block) for Import; returns the dialog */
+async function chooseImport(page: Page, name: string, buffer: Buffer = FIXTURE, open: () => Promise<void> = () => fileAction(page, 'Import')) {
 	const chooser = page.waitForEvent('filechooser');
-	await fileAction(page, 'Import');
-	await (await chooser).setFiles({ name, mimeType: 'application/json', buffer: FIXTURE });
+	await open();
+	await (await chooser).setFiles({ name, mimeType: 'application/json', buffer });
 	return page.getByRole('dialog', { name: `Import “${name}”` });
+}
+
+/** Exports all notes (a download in a desktop browser); returns the file's name and content */
+async function exportNotes(page: Page) {
+	const download = page.waitForEvent('download');
+	await fileAction(page, 'Export');
+	const file = await download;
+	return { name: file.suggestedFilename(), buffer: readFileSync(await file.path()) };
+}
+
+async function deleteProfile(page: Page, name = 'Mine') {
+	const settings = await openSettings(page, 'Data');
+	await settings.getByRole('button', { name: 'Delete…' }).click();
+	await page.getByRole('dialog', { name: `Delete “${name}”?` }).getByRole('button', { name: 'Delete', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await expect(noProfile(page)).toBeVisible();
 }
 
 test('a new install asks for a profile first; nothing can be added until there is one', async ({ page }) => {
@@ -36,7 +52,7 @@ test('a new install asks for a profile first; nothing can be added until there i
 	await page.locator('body').click();
 	await page.keyboard.press('n');
 	await expect(noProfile(page)).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
 
 	await makeProfile(page, 'Notes');
 	await expect(list(page)).toBeVisible();
@@ -51,11 +67,7 @@ test('deleting the last profile in Edit mode: back to the prompt, and a new prof
 	await page.getByRole('button', { name: 'Edit' }).click();
 	await expect(page.getByText('Select notes and folders')).toBeVisible();
 
-	const settings = await openSettings(page, 'Data');
-	await settings.getByRole('button', { name: 'Delete…' }).click();
-	await page.getByRole('dialog', { name: 'Delete “Mine”?' }).getByRole('button', { name: 'Delete', exact: true }).click();
-	await page.keyboard.press('Escape');
-	await expect(noProfile(page)).toBeVisible();
+	await deleteProfile(page);
 	await expect(page.getByText('Select notes and folders')).toBeHidden();
 
 	await makeProfile(page, 'Fresh');
@@ -76,7 +88,7 @@ test('a profile’s backup file (named by its data set id) imports into that pro
 	await expect.poll(() => names(page)).toEqual(['Mine', 'Other (shown)']);
 
 	let dialog = await chooseImport(page, `cartula-backup (${mine}).json`);
-	await expect(dialog).toContainText('Into “Mine”');
+	await expect(dialog).toContainText('Merge into “Mine”');
 	await dialog.getByRole('button', { name: 'Import' }).click();
 	await expect(row(page, 'Shopping')).toBeVisible();
 	await expect.poll(() => names(page)).toEqual(['Mine (shown)', 'Other']);
@@ -91,4 +103,58 @@ test('a profile’s backup file (named by its data set id) imports into that pro
 	dialog = await chooseImport(page, 'cartula.json');
 	await expect(dialog).toContainText('Nothing new');
 	await expect(dialog).not.toContainText('Into');
+});
+
+test('a new install imports a file in the old form (no profile in it) into a new profile, from the prompt', async ({ page }) => {
+	await page.goto('/');
+	await waitForApp(page, { profile: false });
+	const dialog = await chooseImport(page, 'cartula.json', FIXTURE, () => noProfile(page).getByRole('button', { name: 'import a backup' }).click());
+	await expect(dialog).toContainText('Into a new profile “Imported”');
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(row(page, 'Shopping')).toBeVisible();
+	await expect.poll(() => names(page)).toEqual(['Imported (shown)']);
+});
+
+test.describe('an export brings its profile', () => {
+	test.skip(({ hasTouch }) => hasTouch === true, 'the phone shares the file instead of downloading it');
+
+	test('imported after its profile was deleted, it comes back by name', async ({ page }) => {
+		await page.goto('/');
+		await waitForApp(page);
+		await writeNote(page, 'Kept in the export');
+		const file = await exportNotes(page);
+		await deleteProfile(page);
+
+		const dialog = await chooseImport(page, file.name, file.buffer);
+		await expect(dialog).toContainText('Into a new profile “Mine”');
+		await dialog.getByRole('button', { name: 'Import' }).click();
+		await expect(row(page, 'Kept in the export')).toBeVisible();
+		await expect.poll(() => names(page)).toEqual(['Mine (shown)']);
+	});
+
+	test('imported into its renamed profile: which name to keep is a choice', async ({ page }) => {
+		await page.goto('/');
+		await waitForApp(page);
+		await writeNote(page, 'Before the rename');
+		const file = await exportNotes(page);
+		const settings = await openSettings(page, 'Data');
+		await settings.getByLabel('Profile', { exact: true }).fill('Work');
+		await settings.getByRole('button', { name: 'Rename' }).click();
+		await expect(settings.getByRole('button', { name: 'Rename' })).toBeDisabled();
+		await page.keyboard.press('Escape');
+
+		let dialog = await chooseImport(page, file.name, file.buffer);
+		await expect(dialog).toContainText('Merge into “Work”');
+		const name = dialog.getByRole('group', { name: 'Name' });
+		await expect(name.getByRole('radio', { name: 'Work' })).toBeChecked();
+		await dialog.getByRole('button', { name: 'Import' }).click();
+		await expect(dialog).toBeHidden();
+		await expect.poll(() => names(page)).toEqual(['Work (shown)']);
+
+		dialog = await chooseImport(page, file.name, file.buffer);
+		await dialog.getByRole('group', { name: 'Name' }).getByRole('radio', { name: 'Mine' }).check();
+		await dialog.getByRole('button', { name: 'Import' }).click();
+		await expect.poll(() => names(page)).toEqual(['Mine (shown)']);
+		await expect(row(page, 'Before the rename')).toBeVisible();
+	});
 });
