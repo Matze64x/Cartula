@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ICONS } from './lib/icons';
 	import { flushSync, tick } from 'svelte';
-	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, UndoImportNotice, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { AppHeader, errorMessage, Modal, PageBar, NoticeMessage, Notices, notices, UndoImportNotice, UpdateNotice, Segmented, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { SyncManager, SyncSwitch } from 'keel/sync';
 	import { NoProfile } from 'keel/settings';
 	import { log } from 'keel/log';
@@ -83,9 +83,6 @@
 		observer.observe(element);
 		return () => observer.disconnect();
 	});
-
-	/** "New version available" was closed (until the next start) */
-	let updateDismissed = $state(false);
 
 	const data = $derived(workspace.data);
 	const busy = $derived(!workspace.ready || loadError !== null);
@@ -543,15 +540,7 @@
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
-	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed}
-		<NoticeMessage error={!!updates.failure} ondismiss={() => (updateDismissed = true)}>
-			New version available.{#if updates.failure}
-				{updates.failure}{/if}
-			{#snippet actions()}
-				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
-			{/snippet}
-		</NoticeMessage>
-	{/if}
+	<UpdateNotice {updates} />
 </Notices>
 
 {#if menu === 'note'}
