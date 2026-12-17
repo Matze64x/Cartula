@@ -544,8 +544,9 @@
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
 	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed}
-		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
-			New version available.
+		<NoticeMessage error={!!updates.failure} ondismiss={() => (updateDismissed = true)}>
+			New version available.{#if updates.failure}
+				{updates.failure}{/if}
 			{#snippet actions()}
 				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
 			{/snippet}
