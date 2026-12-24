@@ -47,7 +47,7 @@ cat >"$apps/cartula.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Cartula
-Comment=Habit tracker
+Comment=Markdown notes
 Exec="$bin/cartula"
 Icon=cartula
 StartupWMClass=cartula
