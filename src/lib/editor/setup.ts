@@ -10,6 +10,7 @@ import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, keymap, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { styleTags, Tag, tags as t } from '@lezer/highlight';
 import { Emoji, GFM, parser, Subscript, Superscript } from '@lezer/markdown';
+import { oncePerPress } from './ios-keys';
 import { markupKeymap } from './markdown-keys';
 
 /** The markers that are colored on their own (in Markdown's styles they're one with the other marks) */
@@ -115,6 +116,7 @@ export function editorExtensions(onchange: (update: ViewUpdate) => void, extra: 
 		language,
 		syntaxHighlighting(highlight),
 		checkedTasksPlugin,
+		oncePerPress,
 		theme,
 		EditorView.lineWrapping,
 		EditorView.contentAttributes.of({ autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': 'Note' }),
